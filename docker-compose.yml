@@ -1,0 +1,35 @@
+# Servicios para desarrollo local. En producción Redis lo da Railway.
+#   sudo docker compose up -d     # levantar
+#   sudo docker compose down      # parar (los datos se conservan en el volumen)
+#
+# Docker Compose lee REDIS_PASSWORD del .env de esta carpeta.
+services:
+  redis:
+    image: redis:8-alpine
+    container_name: cv-agente-redis
+    restart: unless-stopped
+    # Solo accesible desde esta máquina, nunca desde la red.
+    ports:
+      - '127.0.0.1:6379:6379'
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?Define REDIS_PASSWORD en .env}
+      # BullMQ exige que Redis nunca borre claves por falta de memoria.
+      - --maxmemory-policy
+      - noeviction
+      # Persistencia: los trabajos en cola sobreviven a un reinicio.
+      - --appendonly
+      - 'yes'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+volumes:
+  redis-data:

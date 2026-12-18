@@ -1,0 +1,36 @@
+import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
+import type { Env } from './config/env.schema.js';
+import { buildCorsOptions } from './security/cors.js';
+
+/**
+ * Seguridad HTTP de la app. La usan main.ts y los tests e2e, para que los
+ * tests prueben exactamente lo mismo que corre en producción.
+ *
+ * Requiere crear la app con `{ bodyParser: false }`: aquí se registran los
+ * parsers con el límite de tamaño.
+ */
+export function configureApp(app: NestExpressApplication): void {
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  const isProduction = config.get('NODE_ENV', { infer: true }) === 'production';
+
+  // IP real del cliente detrás del proxy de la plataforma (para el rate limit).
+  const trustProxy = config.get('TRUST_PROXY', { infer: true });
+  if (trustProxy > 0) app.set('trust proxy', trustProxy);
+
+  // Cabeceras de seguridad (HSTS, nosniff, frameguard...) y quita X-Powered-By.
+  app.use(helmet());
+
+  app.enableCors(
+    buildCorsOptions(config.get('CORS_ORIGINS', { infer: true }), isProduction),
+  );
+
+  // Tamaño máximo del body: más grande responde 413.
+  const limit = config.get('BODY_LIMIT', { infer: true });
+  app.useBodyParser('json', { limit });
+  app.useBodyParser('urlencoded', { limit, extended: true });
+
+  // SIGTERM ejecuta los hooks de cierre (conexiones, colas, telemetría).
+  app.enableShutdownHooks();
+}
