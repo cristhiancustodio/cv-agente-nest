@@ -6,8 +6,8 @@ import { z } from 'zod';
  * válida, ConfigModule detiene el arranque con el error, en vez de fallar en
  * la primera petición que la use.
  *
- * Las variables de los módulos que aún no existen (OpenAI, Telegram,
- * WhatsApp) se agregan aquí cuando se implemente cada módulo.
+ * Las variables de los módulos que aún no existen (Telegram, WhatsApp) se
+ * agregan aquí cuando se implemente cada módulo.
  */
 export const envSchema = z
   .object({
@@ -70,6 +70,35 @@ export const envSchema = z
       protocol: /^rediss?$/,
       error: 'REDIS_URL debe ser una URL redis:// o rediss://',
     }),
+
+    // IA
+    OPENAI_API_KEY: z
+      .string()
+      .startsWith('sk-', 'OPENAI_API_KEY debe empezar con sk-'),
+    OPENAI_MODEL: z.string().min(1).default('gpt-4.1-mini'),
+    KNOWLEDGE_PROFILE_PATH: z
+      .string()
+      .default('knowledge/profile.json')
+      .refine((path) => existsSync(path), {
+        error: 'No existe el archivo del perfil (KNOWLEDGE_PROFILE_PATH)',
+      }),
+
+    // Límites de preguntas (protegen los créditos de OpenAI). Por defecto, los
+    // mismos de cv2; en local se pueden subir para probar sin topes.
+    CHAT_LIMIT_PER_USER: z.coerce.number().int().positive().default(10),
+    CHAT_LIMIT_WINDOW_HOURS: z.coerce.number().positive().default(24),
+    CHAT_LIMIT_PER_CONVERSATION: z.coerce.number().int().positive().default(10),
+    CHAT_LIMIT_DAILY_TOTAL: z.coerce.number().int().positive().default(300),
+
+    // Secreto compartido con el proxy de la web (cabecera x-internal-secret).
+    INTERNAL_API_SECRET: z
+      .string()
+      .min(32, 'INTERNAL_API_SECRET debe tener al menos 32 caracteres'),
+    // Clave del HMAC de IPs y IDs de usuario: sin ella, un hash de IP se
+    // revierte probando las ~4 mil millones de IPv4 posibles.
+    IP_HASH_SECRET: z
+      .string()
+      .min(32, 'IP_HASH_SECRET debe tener al menos 32 caracteres'),
   })
   .refine(
     (env) => env.NODE_ENV !== 'production' || env.CORS_ORIGINS.length > 0,

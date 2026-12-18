@@ -4,6 +4,9 @@ import { envSchema } from './env.schema.js';
 const base = {
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',
+  OPENAI_API_KEY: 'sk-test',
+  INTERNAL_API_SECRET: 'x'.repeat(32),
+  IP_HASH_SECRET: 'y'.repeat(32),
 };
 
 describe('envSchema', () => {
@@ -93,5 +96,18 @@ describe('envSchema', () => {
       envSchema.safeParse({ ...prod, REDIS_URL: 'redis://:secreto@redis:6379' })
         .success,
     ).toBe(true);
+  });
+
+  it('exige secretos de al menos 32 caracteres y una llave de OpenAI', () => {
+    expect(
+      envSchema.safeParse({ ...base, INTERNAL_API_SECRET: 'corto' }).success,
+    ).toBe(false);
+    expect(
+      envSchema.safeParse({ ...base, IP_HASH_SECRET: 'corto' }).success,
+    ).toBe(false);
+    expect(
+      envSchema.safeParse({ ...base, OPENAI_API_KEY: 'abc' }).success,
+    ).toBe(false);
+    expect(envSchema.parse(base).OPENAI_MODEL).toBe('gpt-4.1-mini');
   });
 });

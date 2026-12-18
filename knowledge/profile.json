@@ -1,0 +1,387 @@
+{
+  "meta": {
+    "name": "Cristhian Custodio Hinostroza",
+    "shortName": "Cristhian Custodio",
+    "role": "Desarrollador Full Stack",
+    "email": "cryisthian_06@hotmail.com",
+    "phone": "+51 946 285 103",
+    "location": "Lima, Perú",
+    "linkedin": "https://linkedin.com/in/cristhiancustodio",
+    "github": "https://github.com/cristhiancustodio",
+    "instagram": "https://www.instagram.com/cryisch06/"
+  },
+  "nav": [
+    {
+      "id": "about",
+      "label": "Sobre mí"
+    },
+    {
+      "id": "experience",
+      "label": "Experiencia"
+    },
+    {
+      "id": "projects",
+      "label": "Proyectos"
+    },
+    {
+      "id": "contact",
+      "label": "Contacto"
+    }
+  ],
+  "hero": {
+    "greeting": "Hola, me llamo",
+    "title": "Cristhian Custodio",
+    "subtitle": "Desarrollador Full Stack",
+    "description": "Me gusta construir sistemas que ayuden a las personas o empresas a mejorar su trabajo",
+    "cta": "Ver proyectos"
+  },
+  "about": {
+    "heading": "Sobre mí",
+    "paragraphs": [
+      "Soy desarrollador Full Stack con 3 años de experiencia construyendo aplicaciones web de principio a fin: desde la pantalla que usa la persona hasta el servidor y la base de datos. Trabajo sobre todo con JavaScript y TypeScript (React, Node.js y Express) y con amplia experiencia avanzada en PHP. Mis bases de datos preferidas PostgreSQL o MySQL y publico mis proyectos en AWS o Vercel. Antes de escribir código me gusta entender bien el problema que hay que resolver, y buena parte de lo que sé lo aprendí por mi cuenta, creando mis propios sistemas. Hoy también integro inteligencia artificial en los productos que desarrollo."
+    ]
+  },
+  "experience": {
+    "heading": "Experiencia",
+    "items": [
+      {
+        "company": "Konecta",
+        "companyNote": "(call center)",
+        "companyUrl": "https://konecta.com/es",
+        "role": "Analista Programador",
+        "location": "Lima, Perú",
+        "startDate": "Enero 2025",
+        "endDate": "Julio 2026",
+        "current": false,
+        "bullets": [
+          "Desarrollo de sistema web para registro de instalación de equipos electrónicos usando React, PHP, Git y AWS (Elastic Beanstalk, RDS).",
+          "Implementación de chat interno en tiempo real para call center utilizando React + TypeScript, Socket.IO, Zustand y TanStack Query.",
+          "Introducción y adopción de nuevas tecnologías (Tailwind, DaisyUI, Vue 3), permitiendo la creación de nuevos proyectos, mejora del diseño UX/UI y migración de sistemas legacy.",
+          "Diseño de interfaces y flujos de 3 sistemas mediante Figma, optimizando la fase de maquetación y validación previa.",
+          "Apoyo en diseño y prototipado usando herramientas de IA (Lovable, V0) para mejorar la calidad visual y usabilidad.",
+          "Desarrollo de sistema interno para registro de llamadas en tiempo real, mejorando rendimiento, mantenibilidad y velocidad de desarrollo de nuevos módulos.",
+          "Refactorización y modernización de backend en PHP nativo (5.3+), aplicando arquitectura basada en clases y buenas prácticas."
+        ],
+        "tech": [
+          "React",
+          "TypeScript",
+          "PHP",
+          "Socket.IO",
+          "Zustand",
+          "TanStack Query",
+          "Tailwind",
+          "DaisyUI",
+          "Vue 3",
+          "Figma",
+          "AWS",
+          "Claude"
+        ]
+      },
+      {
+        "company": "Medi Web",
+        "companyNote": "",
+        "companyUrl": "https://www.mediwebperu.com/",
+        "role": "Desarrollador FullStack",
+        "location": "Lima, Perú",
+        "startDate": "Febrero 2023",
+        "endDate": "Julio 2024",
+        "current": false,
+        "bullets": [
+          "Soporte técnico a sistemas web para la administración del flujo de atención de pacientes en clínicas: inicio de atención, registro de citas y resultados de exámenes laborales.",
+          "Aporte con desarrollo rápido de solicitudes, entregando las peticiones a tiempo.",
+          "Soporte a sistemas con PHP 8 y Vue 3, realizando procedimientos almacenados y funciones en SQL Server y MySQL.",
+          "Creación de una lógica compleja para una mejor impresión de resultados de exámenes laborales, implementada en todos los sistemas nuevos y antiguos de la empresa.",
+          "Cuadro estadístico en Excel con PHPSpreadsheet, realizando cálculos complejos de exámenes."
+        ],
+        "tech": [
+          "PHP 5.3 a 8",
+          "Vue 3",
+          "SQL Server",
+          "MySQL"
+        ]
+      }
+    ]
+  },
+  "education": {
+    "heading": "Certificaciones",
+    "items": [
+      {
+        "institution": "SENATI",
+        "title": "Técnico en Ingeniería de Software con IA",
+        "location": "Lima, Perú",
+        "period": "Agosto 2023",
+        "honors": "Matrícula de Honor en la asignatura de Programación y el PFC"
+      }
+    ],
+    "certifications": [
+      {
+        "name": "React y TypeScript",
+        "issuer": "Udemy",
+        "date": "2025",
+        "url": "https://www.udemy.com/certificate/UC-ed5c7107-147f-41a9-a1b5-f30aca5aaad8"
+      },
+      {
+        "name": "n8n + MCP: Automatización y agentes de IA",
+        "issuer": "Udemy",
+        "date": "2025",
+        "url": "https://www.udemy.com/certificate/UC-bb874ab7-315c-48a6-b416-fb3d6fd00865/"
+      },
+      {
+        "name": "AWS Certified Cloud Practitioner",
+        "issuer": "Udemy",
+        "date": "2026",
+        "url": "https://www.udemy.com/certificate/UC-2d394e32-4fe4-4767-8f3b-778ece32857b/"
+      }
+    ]
+  },
+  "skills": {
+    "heading": "Habilidades",
+    "categories": [
+      {
+        "name": "Frontend",
+        "items": [
+          {
+            "name": "React",
+            "icon": "/images/svg/react.svg"
+          },
+          {
+            "name": "Next.js",
+            "icon": "/images/svg/nextjs.svg"
+          },
+          {
+            "name": "Vue 3",
+            "icon": "/images/svg/vue.svg"
+          },
+          {
+            "name": "TypeScript",
+            "icon": "/images/svg/typescript.svg"
+          },
+          {
+            "name": "Tailwind CSS",
+            "icon": "/images/svg/tailwindcss.svg"
+          },
+          {
+            "name": "shadcn/ui",
+            "icon": "/images/svg/shadcn.svg"
+          }
+        ]
+      },
+      {
+        "name": "Backend",
+        "items": [
+          {
+            "name": "PHP",
+            "icon": "/images/svg/php.svg"
+          },
+          {
+            "name": "Express",
+            "icon": "/images/svg/express.svg"
+          },
+          {
+            "name": "NestJS",
+            "icon": "/images/svg/nestjs.svg"
+          },
+          {
+            "name": "Node.js",
+            "icon": "/images/svg/nodejs.svg"
+          },
+          {
+            "name": "GraphQL",
+            "icon": "/images/svg/graphql.svg"
+          },
+          {
+            "name": "JWT",
+            "icon": "/images/svg/jwt.svg"
+          }
+        ]
+      },
+      {
+        "name": "Bases de datos",
+        "items": [
+          {
+            "name": "MySQL",
+            "icon": "/images/svg/mysql.svg"
+          },
+          {
+            "name": "PostgreSQL",
+            "icon": "/images/svg/postgresql.svg"
+          },
+          {
+            "name": "Supabase",
+            "icon": "/images/svg/supabase.svg"
+          }
+        ]
+      },
+      {
+        "name": "Nube",
+        "items": [
+          {
+            "name": "AWS",
+            "icon": "/images/svg/aws.svg"
+          },
+          {
+            "name": "Google Cloud",
+            "icon": "/images/svg/google-cloud.svg"
+          }
+        ]
+      },
+      {
+        "name": "Herramientas",
+        "items": [
+          {
+            "name": "Git",
+            "icon": "/images/svg/git.svg"
+          },
+          {
+            "name": "Docker",
+            "icon": "/images/svg/docker.svg"
+          },
+          {
+            "name": "Postman",
+            "icon": "/images/svg/postman.svg"
+          },
+          {
+            "name": "Meta Developers",
+            "icon": "/images/svg/meta.svg"
+          },
+          {
+            "name": "Facebook Ads",
+            "icon": "/images/svg/facebook.svg"
+          }
+        ]
+      },
+      {
+        "name": "Uso de IA y automatizaciones",
+        "items": [
+          {
+            "name": "Claude Code",
+            "icon": "/images/svg/claude-code.svg"
+          },
+          {
+            "name": "Servidores MCP",
+            "icon": "/images/svg/mcp.svg"
+          },
+          {
+            "name": "n8n",
+            "icon": "/images/svg/n8n.svg"
+          }
+        ]
+      }
+    ]
+  },
+  "projects": {
+    "heading": "Proyectos",
+    "description": "Algunas cosas en las que he estado trabajando en mi tiempo libre.",
+    "items": [
+      {
+        "title": "App web de pedidos de pizza con chatbot",
+        "description": "Aplicación web para pedidos de pizza con un chatbot de voz (ElevenLabs) que guía al usuario durante todo el proceso de compra y pago.",
+        "tech": [
+          "NextJS",
+          "ElevenLabs",
+          "Supabase",
+          "Tailwind",
+          "Vercel",
+          "Auth Google"
+        ],
+        "image": "/images/projects/pizzas/image.png",
+        "links": {
+          "demo": "https://pizzas-phi-ten.vercel.app",
+          "repo": ""
+        }
+      },
+      {
+        "title": "Web para registro de ventas semanales",
+        "description": "Aplicación web para registrar y controlar las ventas y gastos semanales de un pequeño negocio, con gráficos estadísticos que muestran el rendimiento por periodos de tiempo. También permite crear tiendas independientes para gestionar varios negocios por separado.",
+        "tech": [
+          "NextJS",
+          "Neon (base datos serverless)",
+          "Vercel"
+        ],
+        "image": "/images/projects/business/image.png",
+        "links": {
+          "demo": "",
+          "repo": ""
+        }
+      },
+      {
+        "title": "Web Artesanía Karina (Cliente)",
+        "description": "Catálogo web para una pequeña empresa de artesanía, con un diseño moderno y elegante que facilita la navegación por los productos y sus detalles. Incluye panel de administración para gestionar el catálogo.",
+        "tech": [
+          "NextJS",
+          "Neon (base datos serverless)",
+          "Vercel",
+          "SEO"
+        ],
+        "image": "/images/projects/artesania-karina/image.png",
+        "links": {
+          "demo": "https://artesania-karina.vercel.app",
+          "repo": ""
+        }
+      },
+      {
+        "title": "Empredely – Gestión para emprendedores SAS",
+        "description": "Sistema que centraliza en un solo lugar el registro de ventas, productos y clientes, además de un cotizador de productos, sin depender de Excel. Mantiene todos los registros en orden y ofrece métricas para medir el rendimiento del negocio.",
+        "tech": [
+          "NextJS",
+          "Supabase",
+          "Tailwind",
+          "Vercel"
+        ],
+        "image": "/images/projects/empredely/image.png",
+        "links": {
+          "demo": "https://empredely.com",
+          "repo": ""
+        }
+      },
+      {
+        "title": "Pedidos local – Sistema de pedidos para restaurantes SAS",
+        "description": "Sistema para restaurantes que recibe pedidos virtuales en tiempo real. Cuenta con 4 módulos: menú virtual para el cliente, dashboard para aceptar pedidos, sección de cocina y vista de repartidor con la información del cliente final para una entrega eficaz.",
+        "tech": [
+          "NextJS",
+          "Supabase (Realtime)",
+          "Tailwind",
+          "Vercel"
+        ],
+        "image": "/images/projects/pedidos-local/image.png",
+        "links": {
+          "demo": "https://pedidos-local-sandy.vercel.app",
+          "repo": ""
+        }
+      },
+      {
+        "title": "Sistema de agentes de IA para gimnasio",
+        "description": "Sistema que integra agentes de IA en WhatsApp con tools programadas. El cliente solo escribe su consulta y el agente responde preguntas, informa horarios, registra membresías, consulta la vigencia de la membresía y mucho más.",
+        "tech": [
+          "Agentes de IA",
+          "NextJS",
+          "PostgreSQL",
+          "Mercado Pago",
+          "Meta Developers",
+          "Tools (function calling)"
+        ],
+        "image": "/images/projects/gym-agents/image.png",
+        "links": {
+          "demo": "",
+          "repo": ""
+        }
+      }
+    ]
+  },
+  "contact": {
+    "heading": "Hablemos",
+    "description": "Actualmente abierto a nuevas oportunidades y colaboraciones. Si tienes un proyecto en mente o simplemente quieres conversar, escríbeme.",
+    "form": {
+      "name": "Nombre",
+      "email": "Email",
+      "message": "Mensaje",
+      "submit": "Enviar mensaje",
+      "sending": "Enviando...",
+      "success": "¡Mensaje enviado! Te responderé pronto.",
+      "error": "No se pudo enviar el mensaje. Intenta de nuevo o escríbeme directo a mi correo."
+    }
+  },
+  "footer": {
+    "text": "Diseñado y construido por Cristhian Custodio"
+  }
+}

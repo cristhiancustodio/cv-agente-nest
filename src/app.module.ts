@@ -1,7 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_PIPE } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { WebChannelModule } from './channels/web/web-channel.module.js';
 import { envSchema, type Env } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -28,13 +30,24 @@ export { ObserveInstrument } from './observe.js';
       }),
     }),
     // Valida process.env (y .env) al arrancar: si falta algo, la app no levanta.
-    ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
+    // En los tests (Vitest pone NODE_ENV=test) no se lee el .env: cada test
+    // depende solo de su propia configuración, no de la de tu máquina.
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validationSchema: envSchema,
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+    }),
     SecurityModule,
     DatabaseModule,
     RedisModule,
     HealthModule,
+    WebChannelModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Valida los parámetros que declaran `schema` (@Body({ schema })): 400 si no cumplen.
+    { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() },
+  ],
 })
-export class AppModule {}
+export class AppModule { }

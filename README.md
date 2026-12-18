@@ -77,6 +77,36 @@ npm run db:status
 - Los tests e2e nunca tocan la base de datos real: reemplazan `PrismaService` por un doble.
 - `GET /health` comprueba que el proceso está vivo; `GET /ready`, que llega a la base de datos y a Redis (healthcheck del deploy). Si algo falla responden 503 solo con el estado (`up`/`down`); el detalle del error queda en los logs.
 
+## Chat (`POST /chat`)
+
+El agente responde preguntas sobre el perfil de `knowledge/profile.json` con OpenAI, en streaming con el formato de `useChat` del AI SDK.
+
+Probarlo desde Postman:
+
+- `POST http://localhost:<PORT>/chat`
+- Cabeceras: `Content-Type: application/json` y `x-internal-secret: <INTERNAL_API_SECRET del .env>`
+- Body:
+
+```json
+{
+  "messages": [
+    { "role": "user", "parts": [{ "type": "text", "text": "¿Qué experiencia tiene con NestJS?" }] }
+  ]
+}
+```
+
+Para una conversación, se manda el historial completo (como hace la web), con las respuestas anteriores como `"role": "assistant"`.
+
+| Respuesta | Cuándo |
+|---|---|
+| 200 (stream) | Responde; en `data: {"type":"text-delta",...}` viene el texto por partes |
+| 400 | Body inválido, el último mensaje no es del usuario, pregunta de más de 400 caracteres |
+| 401 | Falta `x-internal-secret` o no coincide |
+| 429 | Pasó un límite: por visitante, por conversación o diario (por defecto 10 en 24 h, 10 y 300; se cambian con `CHAT_LIMIT_*` en `.env`) |
+| 503 | Redis no está disponible (sin límites no se responde) |
+
+**Qué se guarda:** de la web, solo una fila por pregunta en `usage_events` (canal, hash HMAC de la IP, estado, modelo y tokens). La conversación no se guarda: vive en el navegador. La IP real no se guarda en ningún lado, ni en Redis.
+
 ## Redis local
 
 `docker-compose.yml` levanta Redis con contraseña (`REDIS_PASSWORD` del `.env`), accesible solo desde `127.0.0.1`, con persistencia y `noeviction` (lo exige BullMQ).

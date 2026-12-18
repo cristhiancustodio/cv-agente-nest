@@ -22,6 +22,17 @@ enum Channel {
   @@map("channel")
 }
 
+enum UsageStatus {
+  /// El agente respondió.
+  answered
+  /// Bloqueada por un límite (por usuario o diario).
+  limited
+  /// Falló el modelo o la respuesta se cortó.
+  error
+
+  @@map("usage_status")
+}
+
 enum MessageRole {
   user
   assistant
@@ -30,11 +41,31 @@ enum MessageRole {
   @@map("message_role")
 }
 
-/// Una conversación por usuario de cada canal.
+/// Una fila por pregunta, de todos los canales: quién preguntó, cuándo y cuánto costó.
+/// La web solo deja esto; no se guarda su conversación.
+model UsageEvent {
+  id        String      @id @default(cuid())
+  channel   Channel
+  /// HMAC-SHA256 (IP_HASH_SECRET) de la IP en web o del chat_id/teléfono en los
+  /// demás canales: cuenta usuarios distintos sin guardar el dato real.
+  userHash  String      @map("user_hash")
+  status    UsageStatus
+  model     String?
+  tokensIn  Int?        @map("tokens_in")
+  tokensOut Int?        @map("tokens_out")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([channel, createdAt])
+  @@index([userHash, createdAt])
+  @@map("usage_events")
+}
+
+/// Historial de los canales que lo necesitan (Telegram, WhatsApp...): solo
+/// mandan el mensaje nuevo. La web manda la conversación en cada petición.
 model Conversation {
   id             String    @id @default(cuid())
   channel        Channel
-  /// IP o sessionId en web, chat_id en Telegram, teléfono en WhatsApp.
+  /// chat_id en Telegram, teléfono en WhatsApp.
   externalUserId String    @map("external_user_id")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   lastMessageAt  DateTime  @default(now()) @map("last_message_at") @db.Timestamptz(3)
@@ -52,8 +83,6 @@ model Message {
   content           String
   /// Id del mensaje en la plataforma (update_id, wamid...): evita procesar dos veces un reintento.
   externalMessageId String?      @unique @map("external_message_id")
-  tokensIn          Int?         @map("tokens_in")
-  tokensOut         Int?         @map("tokens_out")
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([conversationId, createdAt])

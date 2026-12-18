@@ -288,13 +288,13 @@ En la web (`cv2`) se agregan: `AGENT_API_URL` e `INTERNAL_API_SECRET`.
 **Listo cuando:** `/health` responde OK en producción.
 
 ### F1 · Núcleo + web
-- [ ] KnowledgeService con `knowledge/profile.json`.
-- [ ] Portar el prompt y `buildKnowledge` desde `lib/ai/prompt.ts`.
-- [ ] AgentService (sin tools todavía) + ConversationsService.
-- [ ] RateLimitService en Redis con los límites actuales.
-- [ ] `POST /chat` con streaming y guard de `x-internal-secret`.
+- [x] KnowledgeService con `knowledge/profile.json`.
+- [x] Portar el prompt y `buildKnowledge` desde `lib/ai/prompt.ts`.
+- [x] AgentService (sin tools todavía). ConversationsService pasa a F2: la web no guarda la conversación (solo `usage_events` con el hash de la IP).
+- [x] RateLimitService en Redis con los límites actuales.
+- [x] `POST /chat` con streaming y guard de `x-internal-secret`.
 - [ ] En `cv2`: convertir `app/api/chat/route.ts` en proxy hacia Nest.
-- [ ] Tests unitarios del AgentService con Vitest (con el LLM simulado).
+- [x] Tests con Vitest (con el LLM simulado).
 
 **Listo cuando:** el chat de la web funciona igual que hoy, pero pasando por Nest.
 
