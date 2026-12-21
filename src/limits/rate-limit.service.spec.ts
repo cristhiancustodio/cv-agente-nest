@@ -6,16 +6,22 @@ const LIMITS: Record<string, number> = {
   CHAT_LIMIT_PER_USER: 10,
   CHAT_LIMIT_WINDOW_HOURS: 24,
   CHAT_LIMIT_DAILY_TOTAL: 300,
+  CV_SEND_LIMIT_PER_DAY: 3,
 };
 
-function serviceReturning(result: number, limits = LIMITS) {
+function serviceReturning(
+  result: number,
+  limits = LIMITS,
+  setResult: string | null = 'OK',
+) {
   const evalFn = vi.fn().mockResolvedValue(result);
+  const setFn = vi.fn().mockResolvedValue(setResult);
   const config = { get: (key: string) => limits[key] };
   const service = new RateLimitService(
-    { eval: evalFn } as unknown as RedisService,
+    { eval: evalFn, set: setFn } as unknown as RedisService,
     config as unknown as ConfigService<never, true>,
   );
-  return { service, evalFn };
+  return { service, evalFn, setFn };
 }
 
 describe('RateLimitService', () => {
@@ -49,5 +55,40 @@ describe('RateLimitService', () => {
 
     const [, , , , perUser, daily, windowMs] = evalFn.mock.calls[0];
     expect([perUser, daily, windowMs]).toEqual([1000, 5000, 5_400_000]);
+  });
+
+  it('cuenta los envíos del CV por canal y usuario, con su propio tope', async () => {
+    const { service, evalFn } = serviceReturning(0);
+    await expect(service.consumeCv('telegram', 'abc')).resolves.toBe(true);
+
+    const [, numKeys, key, max, ttl] = evalFn.mock.calls[0];
+    expect([numKeys, key, max, ttl]).toEqual([
+      1,
+      'limits:cv:telegram:abc',
+      3,
+      86_400_000,
+    ]);
+    await expect(
+      serviceReturning(1).service.consumeCv('telegram', 'abc'),
+    ).resolves.toBe(false);
+  });
+
+  it('avisa del límite solo la primera vez en la ventana', async () => {
+    const { service, setFn } = serviceReturning(0);
+    await expect(service.shouldNotifyLimit('telegram', 'abc')).resolves.toBe(
+      true,
+    );
+    expect(setFn).toHaveBeenCalledWith(
+      'limits:notified:telegram:abc',
+      '1',
+      'PX',
+      86_400_000,
+      'NX',
+    );
+
+    const already = serviceReturning(0, LIMITS, null).service;
+    await expect(already.shouldNotifyLimit('telegram', 'abc')).resolves.toBe(
+      false,
+    );
   });
 });

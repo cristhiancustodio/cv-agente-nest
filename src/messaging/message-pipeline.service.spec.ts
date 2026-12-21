@@ -1,0 +1,244 @@
+import type { ConfigService } from '@nestjs/config';
+import type { LanguageModel } from 'ai';
+import { mockModel } from '../../test/helpers/mock-model.js';
+import { AgentService } from '../agent/agent.service.js';
+import { ToolsService } from '../agent/tools/tools.service.js';
+import type { IncomingMessage } from '../channels/channel.types.js';
+import type { TelegramAdapter } from '../channels/telegram/telegram.adapter.js';
+import type { ConversationsService } from '../conversations/conversations.service.js';
+import type { KnowledgeService } from '../knowledge/knowledge.service.js';
+import type { RateLimitService } from '../limits/rate-limit.service.js';
+import type { UsageService } from '../usage/usage.service.js';
+import { MessagePipelineService, REPLIES } from './message-pipeline.service.js';
+
+const CV_URL = 'https://cdn.example.com/cv.pdf';
+
+function message(overrides: Partial<IncomingMessage> = {}): IncomingMessage {
+  return {
+    channel: 'telegram',
+    externalUserId: '987654',
+    externalMessageId: 'telegram:42',
+    kind: 'text',
+    text: '¿Sabe NestJS?',
+    receivedAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+function setup({
+  model = mockModel({ text: 'Sí, tiene experiencia con **NestJS**.' }),
+  limit = { ok: true } as Awaited<ReturnType<RateLimitService['consume']>>,
+  cvAllowed = true,
+  notify = true,
+  history = [] as { role: 'user' | 'assistant'; content: string }[],
+  cvUrl = CV_URL as string | undefined,
+} = {}) {
+  const adapter = {
+    channel: 'telegram' as const,
+    sendText: vi.fn().mockResolvedValue(undefined),
+    sendDocument: vi.fn().mockResolvedValue(undefined),
+    sendAction: vi.fn().mockResolvedValue(undefined),
+  };
+  const limits = {
+    consume: vi.fn().mockResolvedValue(limit),
+    consumeCv: vi.fn().mockResolvedValue(cvAllowed),
+    shouldNotifyLimit: vi.fn().mockResolvedValue(notify),
+  };
+  const usage = {
+    hashUser: vi.fn((raw: string) => `hash(${raw})`),
+    record: vi.fn().mockResolvedValue(undefined),
+  };
+  const conversations = {
+    history: vi.fn().mockResolvedValue(history),
+    saveTurn: vi.fn().mockResolvedValue(undefined),
+  };
+  const knowledge = {
+    profile: { meta: { name: 'Ana Pérez', shortName: 'Ana' } },
+    systemPromptFor: () => 'prompt del sistema',
+  } as unknown as KnowledgeService;
+  const config = {
+    get: (key: string) => (key === 'CV_URL' ? cvUrl : undefined),
+  } as unknown as ConfigService<never, true>;
+
+  const agent = new AgentService(
+    model as LanguageModel,
+    knowledge,
+    usage as unknown as UsageService,
+  );
+  const tools = new ToolsService(
+    limits as unknown as RateLimitService,
+    knowledge,
+    config,
+  );
+  const pipeline = new MessagePipelineService(
+    agent,
+    tools,
+    conversations as unknown as ConversationsService,
+    limits as unknown as RateLimitService,
+    usage as unknown as UsageService,
+    knowledge,
+    adapter as unknown as TelegramAdapter,
+  );
+  return { pipeline, adapter, limits, usage, conversations, model };
+}
+
+describe('MessagePipelineService', () => {
+  it('responde con el modelo, registra el uso y guarda el turno', async () => {
+    const { pipeline, adapter, usage, conversations } = setup();
+    await pipeline.handle(message());
+
+    expect(adapter.sendAction).toHaveBeenCalledWith('987654', 'typing');
+    expect(adapter.sendText).toHaveBeenCalledWith(
+      '987654',
+      'Sí, tiene experiencia con **NestJS**.',
+    );
+    expect(usage.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channel: 'telegram',
+        userHash: 'hash(telegram:987654)',
+        status: 'answered',
+      }),
+    );
+    expect(conversations.saveTurn).toHaveBeenCalledWith({
+      channel: 'telegram',
+      externalUserId: '987654',
+      externalMessageId: 'telegram:42',
+      question: '¿Sabe NestJS?',
+      answer: 'Sí, tiene experiencia con **NestJS**.',
+    });
+  });
+
+  it('le pasa al modelo el historial y la pregunta nueva', async () => {
+    const { pipeline, model } = setup({
+      history: [
+        { role: 'user', content: '¿Dónde trabaja?' },
+        { role: 'assistant', content: 'En Acme.' },
+      ],
+    });
+    await pipeline.handle(message({ text: '¿Desde cuándo?' }));
+
+    const prompt = JSON.stringify(model.doGenerateCalls[0].prompt);
+    expect(prompt).toContain('¿Dónde trabaja?');
+    expect(prompt).toContain('En Acme.');
+    expect(prompt).toContain('¿Desde cuándo?');
+  });
+
+  it('envía el CV como archivo cuando el modelo usa enviar_cv', async () => {
+    const { pipeline, adapter, model } = setup({
+      model: mockModel({
+        toolCall: 'enviar_cv',
+        text: 'Listo, te envié su CV.',
+      }),
+    });
+    await pipeline.handle(message({ text: 'Envíame su CV' }));
+
+    expect(adapter.sendDocument).toHaveBeenCalledWith('987654', {
+      url: CV_URL,
+      caption: 'CV de Ana Pérez (PDF)',
+    });
+    expect(adapter.sendAction).toHaveBeenCalledWith(
+      '987654',
+      'upload_document',
+    );
+    // El modelo recibe el resultado real de la tool antes de responder.
+    expect(JSON.stringify(model.doGenerateCalls[1].prompt)).toContain('sent');
+    expect(adapter.sendText).toHaveBeenLastCalledWith(
+      '987654',
+      'Listo, te envié su CV.',
+    );
+  });
+
+  it('con el cupo de CV agotado no envía el archivo y el modelo recibe "limit"', async () => {
+    const { pipeline, adapter, model } = setup({
+      model: mockModel({ toolCall: 'enviar_cv' }),
+      cvAllowed: false,
+    });
+    await pipeline.handle(message({ text: 'Envíame su CV' }));
+
+    expect(adapter.sendDocument).not.toHaveBeenCalled();
+    expect(JSON.stringify(model.doGenerateCalls[1].prompt)).toContain('limit');
+  });
+
+  it('si el envío del CV falla, el modelo recibe "error"', async () => {
+    const { pipeline, adapter, model } = setup({
+      model: mockModel({ toolCall: 'enviar_cv' }),
+    });
+    adapter.sendDocument.mockRejectedValue(new Error('wrong file identifier'));
+    await pipeline.handle(message({ text: 'Envíame su CV' }));
+
+    expect(JSON.stringify(model.doGenerateCalls[1].prompt)).toContain('error');
+  });
+
+  it('sin CV_URL el modelo no tiene la tool', async () => {
+    const { pipeline, model } = setup({ cvUrl: '' });
+    await pipeline.handle(message());
+    expect(model.doGenerateCalls[0].tools ?? []).toHaveLength(0);
+  });
+
+  it('al llegar al límite avisa una vez y después no responde', async () => {
+    const limited = { ok: false as const, reason: 'user' as const };
+    const first = setup({ limit: limited, notify: true });
+    await first.pipeline.handle(message());
+    expect(first.adapter.sendText).toHaveBeenCalledWith(
+      '987654',
+      REPLIES.limitUser,
+    );
+    expect(first.usage.record).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'limited' }),
+    );
+    expect(first.model.doGenerateCalls).toHaveLength(0);
+
+    const later = setup({ limit: limited, notify: false });
+    await later.pipeline.handle(message());
+    expect(later.adapter.sendText).not.toHaveBeenCalled();
+  });
+
+  it('/start, mensajes no soportados y preguntas largas no llaman al modelo ni gastan cupo', async () => {
+    const { pipeline, adapter, limits, model } = setup();
+
+    await pipeline.handle(message({ kind: 'command', text: '/start' }));
+    expect(adapter.sendText).toHaveBeenLastCalledWith(
+      '987654',
+      expect.stringContaining('Soy el asistente de **Ana Pérez**'),
+    );
+    await pipeline.handle(message({ kind: 'unsupported', text: '' }));
+    expect(adapter.sendText).toHaveBeenLastCalledWith(
+      '987654',
+      REPLIES.unsupported,
+    );
+    await pipeline.handle(message({ text: 'a'.repeat(401) }));
+    expect(adapter.sendText).toHaveBeenLastCalledWith(
+      '987654',
+      REPLIES.tooLong,
+    );
+
+    expect(limits.consume).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it('si el modelo falla, responde un aviso sin relanzar el error', async () => {
+    const { pipeline, adapter, usage, conversations } = setup({
+      model: mockModel({ fail: true }),
+    });
+    await expect(pipeline.handle(message())).resolves.toBeUndefined();
+
+    expect(adapter.sendText).toHaveBeenCalledWith('987654', REPLIES.error);
+    expect(usage.record).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error' }),
+    );
+    expect(conversations.saveTurn).not.toHaveBeenCalled();
+  });
+
+  it('si no se puede guardar la conversación, la respuesta ya enviada no se reintenta', async () => {
+    const { pipeline, adapter, conversations } = setup();
+    conversations.saveTurn.mockRejectedValue(new Error('db caída'));
+    await expect(pipeline.handle(message())).resolves.toBeUndefined();
+    expect(adapter.sendText).toHaveBeenCalledTimes(1);
+  });
+
+  it('si Telegram falla al responder, relanza para que BullMQ reintente', async () => {
+    const { pipeline, adapter } = setup();
+    adapter.sendText.mockRejectedValue(new Error('fetch failed'));
+    await expect(pipeline.handle(message())).rejects.toThrow('fetch failed');
+  });
+});

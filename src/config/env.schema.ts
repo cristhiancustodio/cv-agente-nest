@@ -1,6 +1,14 @@
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
 
+/** Opcional, y una variable vacía en .env (`CLAVE=`) cuenta como no definida. */
+function optional<T extends z.ZodType>(schema: T) {
+  return z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    schema.optional(),
+  );
+}
+
 /**
  * Variables de entorno que la app necesita para arrancar. Si alguna no es
  * válida, ConfigModule detiene el arranque con el error, en vez de fallar en
@@ -82,6 +90,48 @@ export const envSchema = z
       .refine((path) => existsSync(path), {
         error: 'No existe el archivo del perfil (KNOWLEDGE_PROFILE_PATH)',
       }),
+    // Enlace público del CV en PDF. En la web el agente comparte el enlace; en
+    // Telegram lo envía como archivo (Telegram lo descarga de aquí). Vacío: no
+    // lo ofrece.
+    CV_URL: z.string().optional(),
+    // Envíos del CV como archivo por usuario al día (Telegram, WhatsApp).
+    CV_SEND_LIMIT_PER_DAY: z.coerce.number().int().positive().default(3),
+
+    // URL pública de la API (en local, la del túnel de Cloudflare). La usa el
+    // script que registra el webhook de Telegram.
+    PUBLIC_BASE_URL: optional(
+      z.url({
+        protocol: /^https?$/,
+        error: 'PUBLIC_BASE_URL debe ser una URL',
+      }),
+    ),
+
+    // Telegram. Sin token, el bot queda apagado (el webhook responde 503).
+    TELEGRAM_BOT_TOKEN: optional(
+      z
+        .string()
+        .regex(
+          /^\d+:[\w-]+$/,
+          'TELEGRAM_BOT_TOKEN no tiene el formato de @BotFather',
+        ),
+    ),
+    // Telegram lo manda en la cabecera X-Telegram-Bot-Api-Secret-Token de cada
+    // webhook. Solo admite letras, números, _ y -.
+    TELEGRAM_WEBHOOK_SECRET: optional(
+      z
+        .string()
+        .regex(
+          /^[A-Za-z0-9_-]{32,256}$/,
+          'TELEGRAM_WEBHOOK_SECRET: entre 32 y 256 caracteres (letras, números, _ o -)',
+        ),
+    ),
+
+    // Procesa la cola de mensajes en este proceso. En false solo recibe los
+    // webhooks (para separar el worker en otro servicio, o en los tests).
+    RUN_WORKER: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
 
     // Límites de preguntas (protegen los créditos de OpenAI). Por defecto, los
     // mismos de cv2; en local se pueden subir para probar sin topes.
@@ -117,6 +167,11 @@ export const envSchema = z
         'En producción define el certificado de Supabase para verificar la base de datos',
     },
   )
+  .refine((env) => !env.TELEGRAM_BOT_TOKEN || env.TELEGRAM_WEBHOOK_SECRET, {
+    path: ['TELEGRAM_WEBHOOK_SECRET'],
+    message:
+      'Con TELEGRAM_BOT_TOKEN define también TELEGRAM_WEBHOOK_SECRET (openssl rand -hex 32)',
+  })
   .refine(
     (env) =>
       env.NODE_ENV !== 'production' || Boolean(new URL(env.REDIS_URL).password),

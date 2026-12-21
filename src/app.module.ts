@@ -1,12 +1,14 @@
 import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConditionalModule, ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { TelegramModule } from './channels/telegram/telegram.module.js';
 import { WebChannelModule } from './channels/web/web-channel.module.js';
 import { envSchema, type Env } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { MessagingModule } from './messaging/messaging.module.js';
 import { ObserveModule } from './observe.js';
 import { RedisModule } from './redis/redis.module.js';
 import { SecurityModule } from './security/security.module.js';
@@ -42,6 +44,10 @@ export { ObserveInstrument } from './observe.js';
     RedisModule,
     HealthModule,
     WebChannelModule,
+    TelegramModule,
+    // El worker de la cola (Telegram...). RUN_WORKER=false lo deja fuera: los
+    // tests, o un despliegue con el worker en otro servicio.
+    ConditionalModule.registerWhen(MessagingModule, 'RUN_WORKER'),
   ],
   controllers: [AppController],
   providers: [
@@ -50,4 +56,4 @@ export { ObserveInstrument } from './observe.js';
     { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() },
   ],
 })
-export class AppModule { }
+export class AppModule {}

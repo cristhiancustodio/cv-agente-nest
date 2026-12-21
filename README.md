@@ -107,6 +107,42 @@ Para una conversación, se manda el historial completo (como hace la web), con l
 
 **Qué se guarda:** de la web, solo una fila por pregunta en `usage_events` (canal, hash HMAC de la IP, estado, modelo y tokens). La conversación no se guarda: vive en el navegador. La IP real no se guarda en ningún lado, ni en Redis.
 
+## Telegram (`POST /webhooks/telegram`)
+
+El mismo agente responde en un bot de Telegram, recuerda la conversación y envía el CV en PDF como archivo.
+
+```
+Telegram ─► POST /webhooks/telegram ─► guard del secreto ─► cola "incoming-messages" ─► 200
+                                                                   │
+Worker: límites ─► historial (Postgres) ─► agente + tool enviar_cv ─► sendMessage / sendDocument
+```
+
+- **Webhook:** valida la cabecera `X-Telegram-Bot-Api-Secret-Token`, encola y responde 200 enseguida. El `jobId` es `telegram-<update_id>`, así un reintento de Telegram no se procesa dos veces. Solo se responden chats privados; los grupos se ignoran.
+- **Formato:** el modelo escribe el mismo Markdown reducido que en la web y `telegram-format.ts` lo convierte al HTML de Telegram (HTML y no MarkdownV2, que obliga a escapar 18 caracteres). Si Telegram rechaza el HTML, se reenvía sin formato.
+- **CV:** la tool `enviar_cv` manda el PDF de `CV_URL` con `sendDocument` (Telegram lo descarga de esa URL). Máximo `CV_SEND_LIMIT_PER_DAY` envíos por usuario al día (3 por defecto).
+- **Memoria:** `conversations` y `messages` guardan las preguntas y respuestas; al modelo van las últimas 6 de las 24 h anteriores.
+- **Límites:** los mismos de la web (`CHAT_LIMIT_*`). Al llegar al tope se avisa una sola vez y después se ignora en silencio.
+- **Respuestas fijas** (sin modelo ni cupo): `/start`, mensajes que no son texto y preguntas de más de 400 caracteres.
+
+### Probarlo en local
+
+Telegram solo manda webhooks a una URL HTTPS pública. En local se usa un túnel de Cloudflare (`cv.custoxdevelop.online` → `localhost:3002`, configurado en `~/.cloudflared/cv-agente.yml`, que solo publica `/webhooks/*` y `/health`).
+
+1. Crea el bot con [@BotFather](https://t.me/BotFather) (`/newbot`) y completa en `.env`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (`openssl rand -hex 32`) y `PUBLIC_BASE_URL=https://cv.custoxdevelop.online`.
+2. Levanta la app y el túnel, cada uno en su terminal (Redis arranca solo con Docker; si lo paraste, `sudo docker compose up -d`):
+
+   ```bash
+   npm run start:dev
+   npm run tunel   # cloudflared tunnel --config ~/.cloudflared/cv-agente.yml run cv-agente
+   ```
+
+3. Registra el webhook (una vez, o cuando cambie la URL o el secreto): `npm run telegram:set-webhook`. Debe mostrar `last_error_message: undefined`.
+4. Escríbele al bot.
+
+Si `last_error_message` dice 403, Cloudflare está bloqueando a Telegram: excluye `/webhooks/telegram` de Bot Fight Mode o del WAF.
+
+`RUN_WORKER=false` deja el proceso solo recibiendo webhooks (para correr el worker en otro servicio); los tests e2e lo usan así.
+
 ## Redis local
 
 `docker-compose.yml` levanta Redis con contraseña (`REDIS_PASSWORD` del `.env`), accesible solo desde `127.0.0.1`, con persistencia y `noeviction` (lo exige BullMQ).

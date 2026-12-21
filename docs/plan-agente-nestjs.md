@@ -299,11 +299,15 @@ En la web (`cv2`) se agregan: `AGENT_API_URL` e `INTERNAL_API_SECRET`.
 **Listo cuando:** el chat de la web funciona igual que hoy, pero pasando por Nest.
 
 ### F2 · Telegram
-- [ ] Módulo de cola (BullMQ) + worker `incoming-messages`.
-- [ ] TelegramController + guard del secret token + deduplicación.
-- [ ] TelegramAdapter (`sendMessage`, `sendChatAction`).
-- [ ] Comando `/start`.
-- [ ] Script `npm run telegram:set-webhook`.
+- [x] Módulo de cola (BullMQ) + worker `incoming-messages`.
+- [x] TelegramController + guard del secret token + deduplicación.
+- [x] TelegramAdapter (`sendMessage`, `sendChatAction`, `sendDocument`).
+- [x] Comando `/start`.
+- [x] Script `npm run telegram:set-webhook`.
+- [x] Historial de la conversación (ConversationsService, 24 h).
+- [x] Tool `enviar_cv` adelantada de F4 solo para Telegram: el PDF sale de `CV_URL` (CloudFront), sin Supabase Storage.
+- [x] Formato: el modelo escribe Markdown reducido y se convierte al HTML de Telegram.
+- [x] En local, webhook por túnel de Cloudflare (`cv.custoxdevelop.online` → `localhost:3002`).
 
 **Listo cuando:** le escribo al bot y responde igual que la web, recordando el contexto.
 
@@ -317,11 +321,11 @@ En la web (`cv2`) se agregan: `AGENT_API_URL` e `INTERNAL_API_SECRET`.
 **Listo cuando:** pregunto por WhatsApp y responde igual que la web.
 
 ### F4 · Tool `enviar_cv`
-- [ ] Subir el PDF a Supabase Storage (bucket privado).
-- [ ] Registro de tools con `ToolContext`.
-- [ ] `enviar_cv` por canal: documento en Telegram/WhatsApp, enlace en la web.
-- [ ] Límite de envíos por usuario.
-- [ ] Ajustar el prompt: cuándo ofrecer el CV.
+- [ ] Subir el PDF a Supabase Storage (bucket privado). *Por ahora no hace falta: se usa `CV_URL` pública.*
+- [x] Registro de tools con `ToolContext` (`src/agent/tools/`).
+- [ ] `enviar_cv` por canal: documento en Telegram (hecho en F2) y WhatsApp; la web sigue con el enlace en el prompt.
+- [x] Límite de envíos por usuario (`CV_SEND_LIMIT_PER_DAY`).
+- [x] Ajustar el prompt: cuándo ofrecer el CV (por canal).
 
 **Listo cuando:** "¿me puedes enviar su CV?" entrega el PDF en cada canal.
 

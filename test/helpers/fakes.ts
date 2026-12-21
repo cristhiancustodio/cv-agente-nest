@@ -38,3 +38,11 @@ export function fakeRedis({ healthy = true, limit = 0 } = {}) {
     onModuleDestroy: vi.fn().mockResolvedValue(undefined),
   };
 }
+
+/** Cola de BullMQ: solo registra lo que se encola. */
+export function fakeQueue() {
+  return {
+    add: vi.fn().mockResolvedValue({ id: 'job' }),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
+}

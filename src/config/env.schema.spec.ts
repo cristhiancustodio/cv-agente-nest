@@ -110,4 +110,43 @@ describe('envSchema', () => {
     ).toBe(false);
     expect(envSchema.parse(base).OPENAI_MODEL).toBe('gpt-4.1-mini');
   });
+
+  it('Telegram es opcional, pero con token exige el secreto del webhook', () => {
+    const empty = envSchema.parse({
+      ...base,
+      TELEGRAM_BOT_TOKEN: '',
+      TELEGRAM_WEBHOOK_SECRET: '',
+    });
+    expect(empty.TELEGRAM_BOT_TOKEN).toBeUndefined();
+    expect(empty.RUN_WORKER).toBe(true);
+
+    const noSecret = envSchema.safeParse({
+      ...base,
+      TELEGRAM_BOT_TOKEN: '123:abc',
+    });
+    expect(noSecret.success).toBe(false);
+    expect(noSecret.error?.issues[0]?.path).toEqual([
+      'TELEGRAM_WEBHOOK_SECRET',
+    ]);
+
+    expect(
+      envSchema.safeParse({
+        ...base,
+        TELEGRAM_BOT_TOKEN: '123:abc',
+        TELEGRAM_WEBHOOK_SECRET: 'corto',
+      }).success,
+    ).toBe(false);
+    expect(
+      envSchema.safeParse({ ...base, TELEGRAM_BOT_TOKEN: 'no-es-un-token' })
+        .success,
+    ).toBe(false);
+    expect(
+      envSchema.parse({
+        ...base,
+        TELEGRAM_BOT_TOKEN: '123:abc',
+        TELEGRAM_WEBHOOK_SECRET: 'a'.repeat(32),
+        RUN_WORKER: 'false',
+      }).RUN_WORKER,
+    ).toBe(false);
+  });
 });

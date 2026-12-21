@@ -15,6 +15,11 @@ export default defineConfig({
       OPENAI_API_KEY: 'sk-test-nunca-se-usa',
       INTERNAL_API_SECRET: 'secreto-de-prueba-de-al-menos-32-caracteres',
       IP_HASH_SECRET: 'clave-de-hash-de-prueba-de-al-menos-32-caracteres',
+      // Sin worker: los e2e prueban que el webhook encola, no el procesamiento
+      // (eso lo cubre message-pipeline.service.spec.ts).
+      RUN_WORKER: 'false',
+      TELEGRAM_BOT_TOKEN: '123456:token-de-prueba',
+      TELEGRAM_WEBHOOK_SECRET: 'secreto_de_telegram_de_prueba_de_32_caracteres',
     },
   },
 });
