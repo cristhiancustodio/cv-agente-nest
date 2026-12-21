@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   Injectable,
   UnauthorizedException,
@@ -7,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
-import type { Env } from '../../config/env.schema.js';
+import type { Env } from '../config/env.schema.js';
+import { safeEqual } from './safe-equal.js';
 
 export const INTERNAL_SECRET_HEADER = 'x-internal-secret';
 
@@ -18,10 +18,10 @@ export const INTERNAL_SECRET_HEADER = 'x-internal-secret';
  */
 @Injectable()
 export class InternalSecretGuard implements CanActivate {
-  private readonly expected: Buffer;
+  private readonly expected: string;
 
   constructor(config: ConfigService<Env, true>) {
-    this.expected = digest(config.get('INTERNAL_API_SECRET', { infer: true }));
+    this.expected = config.get('INTERNAL_API_SECRET', { infer: true });
   }
 
   canActivate(context: ExecutionContext): boolean {
@@ -29,14 +29,9 @@ export class InternalSecretGuard implements CanActivate {
       INTERNAL_SECRET_HEADER
     ];
     const received = typeof header === 'string' ? header : '';
-    // Digests del mismo largo: timingSafeEqual exige buffers iguales en tamaño.
-    if (!received || !timingSafeEqual(digest(received), this.expected)) {
+    if (!received || !safeEqual(received, this.expected)) {
       throw new UnauthorizedException();
     }
     return true;
   }
-}
-
-function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest();
 }

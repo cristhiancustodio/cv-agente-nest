@@ -56,24 +56,3 @@ export function toPlainText(markdown: string): string {
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^(\s*)[-*]\s+/gm, '$1• ');
 }
-
-/**
- * Parte un texto largo en trozos de hasta `max` caracteres, cortando en saltos
- * de línea cuando se puede. Las respuestas del agente casi nunca llegan.
- */
-export function splitMessage(
-  text: string,
-  max = TELEGRAM_MAX_MESSAGE,
-): string[] {
-  const chunks: string[] = [];
-  let rest = text;
-  while (rest.length > max) {
-    let cut = rest.lastIndexOf('\n', max);
-    if (cut <= 0) cut = rest.lastIndexOf(' ', max);
-    if (cut <= 0) cut = max;
-    chunks.push(rest.slice(0, cut).trimEnd());
-    rest = rest.slice(cut).trimStart();
-  }
-  if (rest) chunks.push(rest);
-  return chunks;
-}

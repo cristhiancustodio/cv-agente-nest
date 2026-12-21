@@ -10,12 +10,10 @@ import {
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response as ExpressResponse } from 'express';
-import { InternalSecretGuard } from './internal-secret.guard.js';
+import { CLIENT_IP_HEADER, resolveClientIp } from '../../security/client-ip.js';
+import { InternalSecretGuard } from '../../security/internal-secret.guard.js';
 import { webChatBodySchema, type WebChatBody } from './web-chat.schema.js';
-import { resolveClientIp, WebChatService } from './web-chat.service.js';
-
-/** Cabecera con la IP real del visitante, que agrega el proxy de la web. */
-const CLIENT_IP_HEADER = 'x-client-ip';
+import { WebChatService } from './web-chat.service.js';
 
 // El throttler global cuenta por IP de conexión, y en producción todas las
 // peticiones llegan desde el proxy de la web: todos los visitantes compartirían

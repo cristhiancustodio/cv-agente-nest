@@ -35,6 +35,7 @@ export function fakeRedis({ healthy = true, limit = 0 } = {}) {
   return {
     ping: healthy ? vi.fn().mockResolvedValue('PONG') : vi.fn(down),
     eval: healthy ? vi.fn().mockResolvedValue(limit) : vi.fn(down),
+    set: healthy ? vi.fn().mockResolvedValue('OK') : vi.fn(down),
     onModuleDestroy: vi.fn().mockResolvedValue(undefined),
   };
 }

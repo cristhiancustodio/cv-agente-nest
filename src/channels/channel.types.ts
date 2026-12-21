@@ -7,7 +7,10 @@ import type { Channel } from '../generated/prisma/enums.js';
  */
 export interface IncomingMessage {
   channel: Channel;
-  /** chat_id en Telegram, teléfono en WhatsApp. */
+  /**
+   * A quién responder: chat_id en Telegram; en WhatsApp el identificador de
+   * Meta (BSUID), que llega aunque la persona oculte su teléfono.
+   */
   externalUserId: string;
   /** Id del mensaje en la plataforma: deduplica los reintentos. */
   externalMessageId: string;
@@ -16,12 +19,16 @@ export interface IncomingMessage {
   text: string;
   /** ISO 8601. */
   receivedAt: string;
+  /** HMAC del teléfono (solo WhatsApp, y solo si la plataforma lo envía). */
+  phoneHash?: string;
 }
 
 export interface OutgoingDocument {
   /** URL pública desde la que la plataforma descarga el archivo. */
   url: string;
   caption?: string;
+  /** Nombre del archivo, donde la plataforma lo permite (WhatsApp). */
+  filename?: string;
 }
 
 export type ChatAction = 'typing' | 'upload_document';
@@ -31,5 +38,35 @@ export interface ChannelAdapter {
   readonly channel: Channel;
   sendText(userId: string, text: string): Promise<void>;
   sendDocument(userId: string, doc: OutgoingDocument): Promise<void>;
-  sendAction(userId: string, action: ChatAction): Promise<void>;
+  /** `messageId`: el mensaje que se responde (WhatsApp lo exige). */
+  sendAction(
+    userId: string,
+    action: ChatAction,
+    messageId?: string,
+  ): Promise<void>;
+}
+
+/**
+ * Qué hacer con un mensaje antes de gastar cupo o llamar al modelo:
+ * `continue` sigue al agente, `greet` manda el saludo, `reply` manda un aviso
+ * fijo e `ignore` no responde.
+ */
+export type GateResult =
+  | { action: 'continue' }
+  | { action: 'greet' }
+  | { action: 'reply'; text: string }
+  | { action: 'ignore' };
+
+/** Quién puede usar un canal. Sin gate, el canal está abierto a todos. */
+export interface ChannelGate {
+  readonly channel: Channel;
+  check(message: IncomingMessage): Promise<GateResult>;
+}
+
+/** El envío falló de forma definitiva: reintentar no sirve y repetiría costos. */
+export class PermanentDeliveryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PermanentDeliveryError';
+  }
 }

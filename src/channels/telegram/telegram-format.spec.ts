@@ -1,8 +1,5 @@
-import {
-  splitMessage,
-  toPlainText,
-  toTelegramHtml,
-} from './telegram-format.js';
+import { splitMessage } from '../split-message.js';
+import { toPlainText, toTelegramHtml } from './telegram-format.js';
 
 describe('toTelegramHtml', () => {
   it('convierte negritas, cursivas, listas y enlaces', () => {

@@ -30,4 +30,11 @@ describe('buildSystemPrompt', () => {
     const prompt = buildSystemPrompt(profile, { channel: 'telegram' });
     expect(prompt).not.toContain(SEND_CV_TOOL);
   });
+
+  it('whatsapp: el CV va con la tool y su URL no aparece en el prompt', () => {
+    const prompt = buildSystemPrompt(profile, { cvUrl, channel: 'whatsapp' });
+    expect(prompt).toContain('en WhatsApp');
+    expect(prompt).toContain(SEND_CV_TOOL);
+    expect(prompt).not.toContain(cvUrl);
+  });
 });

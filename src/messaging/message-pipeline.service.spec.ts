@@ -3,8 +3,11 @@ import type { LanguageModel } from 'ai';
 import { mockModel } from '../../test/helpers/mock-model.js';
 import { AgentService } from '../agent/agent.service.js';
 import { ToolsService } from '../agent/tools/tools.service.js';
-import type { IncomingMessage } from '../channels/channel.types.js';
-import type { TelegramAdapter } from '../channels/telegram/telegram.adapter.js';
+import type {
+  ChannelGate,
+  GateResult,
+  IncomingMessage,
+} from '../channels/channel.types.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
 import type { KnowledgeService } from '../knowledge/knowledge.service.js';
 import type { RateLimitService } from '../limits/rate-limit.service.js';
@@ -32,6 +35,8 @@ function setup({
   notify = true,
   history = [] as { role: 'user' | 'assistant'; content: string }[],
   cvUrl = CV_URL as string | undefined,
+  gate = undefined as GateResult | undefined,
+  fixedAllowed = true,
 } = {}) {
   const adapter = {
     channel: 'telegram' as const,
@@ -43,7 +48,11 @@ function setup({
     consume: vi.fn().mockResolvedValue(limit),
     consumeCv: vi.fn().mockResolvedValue(cvAllowed),
     shouldNotifyLimit: vi.fn().mockResolvedValue(notify),
+    consumeFixedReply: vi.fn().mockResolvedValue(fixedAllowed),
   };
+  const gates: ChannelGate[] = gate
+    ? [{ channel: 'telegram', check: vi.fn().mockResolvedValue(gate) }]
+    : [];
   const usage = {
     hashUser: vi.fn((raw: string) => `hash(${raw})`),
     record: vi.fn().mockResolvedValue(undefined),
@@ -77,7 +86,8 @@ function setup({
     limits as unknown as RateLimitService,
     usage as unknown as UsageService,
     knowledge,
-    adapter as unknown as TelegramAdapter,
+    [adapter],
+    gates,
   );
   return { pipeline, adapter, limits, usage, conversations, model };
 }
@@ -87,7 +97,11 @@ describe('MessagePipelineService', () => {
     const { pipeline, adapter, usage, conversations } = setup();
     await pipeline.handle(message());
 
-    expect(adapter.sendAction).toHaveBeenCalledWith('987654', 'typing');
+    expect(adapter.sendAction).toHaveBeenCalledWith(
+      '987654',
+      'typing',
+      'telegram:42',
+    );
     expect(adapter.sendText).toHaveBeenCalledWith(
       '987654',
       'Sí, tiene experiencia con **NestJS**.',
@@ -135,10 +149,12 @@ describe('MessagePipelineService', () => {
     expect(adapter.sendDocument).toHaveBeenCalledWith('987654', {
       url: CV_URL,
       caption: 'CV de Ana Pérez (PDF)',
+      filename: 'CV-Ana-Pérez.pdf',
     });
     expect(adapter.sendAction).toHaveBeenCalledWith(
       '987654',
       'upload_document',
+      'telegram:42',
     );
     // El modelo recibe el resultado real de la tool antes de responder.
     expect(JSON.stringify(model.doGenerateCalls[1].prompt)).toContain('sent');
@@ -146,6 +162,16 @@ describe('MessagePipelineService', () => {
       '987654',
       'Listo, te envié su CV.',
     );
+  });
+
+  it('aunque el modelo llame enviar_cv varias veces, envía un solo PDF', async () => {
+    const { pipeline, adapter, limits } = setup({
+      model: mockModel({ toolCall: 'enviar_cv', toolCallCount: 10 }),
+    });
+    await pipeline.handle(message({ text: 'Envíame su CV 10 veces' }));
+
+    expect(adapter.sendDocument).toHaveBeenCalledTimes(1);
+    expect(limits.consumeCv).toHaveBeenCalledTimes(1);
   });
 
   it('con el cupo de CV agotado no envía el archivo y el modelo recibe "limit"', async () => {
@@ -240,5 +266,39 @@ describe('MessagePipelineService', () => {
     const { pipeline, adapter } = setup();
     adapter.sendText.mockRejectedValue(new Error('fetch failed'));
     await expect(pipeline.handle(message())).rejects.toThrow('fetch failed');
+  });
+
+  it.each([
+    ['ignore', { action: 'ignore' } as const, undefined],
+    ['reply', { action: 'reply', text: 'Regístrate' } as const, 'Regístrate'],
+  ])(
+    'sin acceso (%s) no gasta cupo ni llama al modelo',
+    async (_name, gate, sent) => {
+      const { pipeline, adapter, limits, model } = setup({ gate });
+      await pipeline.handle(message());
+
+      if (sent) expect(adapter.sendText).toHaveBeenCalledWith('987654', sent);
+      else expect(adapter.sendText).not.toHaveBeenCalled();
+      expect(limits.consume).not.toHaveBeenCalled();
+      expect(model.doGenerateCalls).toHaveLength(0);
+    },
+  );
+
+  it('al habilitarse manda el saludo sin usar el modelo', async () => {
+    const { pipeline, adapter, model } = setup({ gate: { action: 'greet' } });
+    await pipeline.handle(message({ text: 'Mi código es ...' }));
+
+    expect(adapter.sendText).toHaveBeenCalledWith(
+      '987654',
+      expect.stringContaining('Soy el asistente de **Ana Pérez**'),
+    );
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it('las respuestas fijas tienen tope: pasado, no responde', async () => {
+    const { pipeline, adapter } = setup({ fixedAllowed: false });
+    await pipeline.handle(message({ kind: 'unsupported', text: '' }));
+    await pipeline.handle(message({ kind: 'command', text: '/start' }));
+    expect(adapter.sendText).not.toHaveBeenCalled();
   });
 });

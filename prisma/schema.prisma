@@ -88,3 +88,20 @@ model Message {
   @@index([conversationId, createdAt])
   @@map("messages")
 }
+
+/// Quién puede usar un canal que exige registrarse antes (WhatsApp).
+model ChannelAccess {
+  id             String    @id @default(cuid())
+  channel        Channel
+  /// Identificador de Meta (BSUID).
+  externalUserId String    @map("external_user_id")
+  /// HMAC-SHA256 del teléfono del formulario: el número no se guarda.
+  phoneHash      String    @map("phone_hash")
+  activatedAt    DateTime  @default(now()) @map("activated_at") @db.Timestamptz(3)
+  /// Con fecha, la persona queda bloqueada aunque vuelva a registrarse.
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@unique([channel, externalUserId])
+  @@index([channel, phoneHash])
+  @@map("channel_access")
+}

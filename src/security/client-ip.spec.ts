@@ -1,4 +1,4 @@
-import { resolveClientIp } from './web-chat.service.js';
+import { resolveClientIp } from './client-ip.js';
 
 describe('resolveClientIp', () => {
   it('usa la IP que reenvía el proxy si es una IP válida', () => {

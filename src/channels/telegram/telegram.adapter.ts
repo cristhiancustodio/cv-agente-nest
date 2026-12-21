@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { splitMessage } from '../split-message.js';
 import type {
   ChannelAdapter,
   ChatAction,
@@ -8,11 +9,7 @@ import {
   TelegramApiError,
   TelegramApiService,
 } from './telegram-api.service.js';
-import {
-  splitMessage,
-  toPlainText,
-  toTelegramHtml,
-} from './telegram-format.js';
+import { toPlainText, toTelegramHtml } from './telegram-format.js';
 
 /** Cómo responde el agente en Telegram. */
 @Injectable()

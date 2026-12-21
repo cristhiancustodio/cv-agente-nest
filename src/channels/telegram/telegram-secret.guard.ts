@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   Injectable,
   ServiceUnavailableException,
@@ -9,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import type { Env } from '../../config/env.schema.js';
+import { safeEqual } from '../../security/safe-equal.js';
 
 /** Telegram manda aquí el `secret_token` con el que se registró el webhook. */
 export const TELEGRAM_SECRET_HEADER = 'x-telegram-bot-api-secret-token';
@@ -20,12 +20,12 @@ export const TELEGRAM_SECRET_HEADER = 'x-telegram-bot-api-secret-token';
  */
 @Injectable()
 export class TelegramSecretGuard implements CanActivate {
-  private readonly expected: Buffer | undefined;
+  private readonly expected: string | undefined;
 
   constructor(config: ConfigService<Env, true>) {
     const token = config.get('TELEGRAM_BOT_TOKEN', { infer: true });
     const secret = config.get('TELEGRAM_WEBHOOK_SECRET', { infer: true });
-    this.expected = token && secret ? digest(secret) : undefined;
+    this.expected = token ? secret : undefined;
   }
 
   canActivate(context: ExecutionContext): boolean {
@@ -36,13 +36,9 @@ export class TelegramSecretGuard implements CanActivate {
       TELEGRAM_SECRET_HEADER
     ];
     const received = typeof header === 'string' ? header : '';
-    if (!received || !timingSafeEqual(digest(received), this.expected)) {
+    if (!received || !safeEqual(received, this.expected)) {
       throw new UnauthorizedException();
     }
     return true;
   }
-}
-
-function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest();
 }

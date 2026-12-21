@@ -9,5 +9,7 @@ export interface ToolContext {
   userId: string;
   /** Hash del usuario: para límites y métricas. */
   userHash: string;
+  /** Mensaje que se está respondiendo. */
+  messageId: string;
   adapter: ChannelAdapter;
 }

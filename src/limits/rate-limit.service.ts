@@ -22,7 +22,7 @@ if redis.call('INCR', KEYS[2]) == 1 then redis.call('PEXPIRE', KEYS[2], ARGV[4])
 return 0
 `;
 
-/** Suma 1 si hay cupo (la clave vence a las 24 h del primer envío). */
+/** Suma 1 si hay cupo (la clave vence `ARGV[2]` ms después del primero). */
 const CONSUME_ONE = `
 local used = tonumber(redis.call('GET', KEYS[1]) or '0')
 if used >= tonumber(ARGV[1]) then return 1 end
@@ -30,6 +30,14 @@ if redis.call('INCR', KEYS[1]) == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[2])
 return 0
 `;
 
+/** Formularios de WhatsApp por IP: frena registros en masa. */
+export const ACTIVATIONS_PER_IP_PER_HOUR = 5;
+/** Respuestas sin modelo (saludo, "solo leo texto"...) por persona al día. */
+export const FIXED_REPLIES_PER_DAY = 10;
+/** Avisos a personas sin habilitar, sumando a todas, al día. */
+export const UNREGISTERED_NOTICES_PER_DAY = 50;
+
+const ONE_HOUR_MS = 60 * 60 * 1000;
 const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -75,15 +83,62 @@ export class RateLimitService {
   }
 
   /** Envíos del CV como archivo: CV_SEND_LIMIT_PER_DAY por usuario y canal. */
-  async consumeCv(channel: Channel, userHash: string): Promise<boolean> {
-    const result = await this.redis.eval(
-      CONSUME_ONE,
-      1,
+  consumeCv(channel: Channel, userHash: string): Promise<boolean> {
+    return this.consumeOne(
       `limits:cv:${channel}:${userHash}`,
       this.cvPerDay,
       ONE_DAY_MS,
     );
-    return result === 0;
+  }
+
+  /** Cada envío cuesta mensajes de la plataforma, aunque no use el modelo. */
+  consumeFixedReply(channel: Channel, userHash: string): Promise<boolean> {
+    return this.consumeOne(
+      `limits:fixed:${channel}:${userHash}`,
+      FIXED_REPLIES_PER_DAY,
+      ONE_DAY_MS,
+    );
+  }
+
+  consumeActivation(ipHash: string): Promise<boolean> {
+    return this.consumeOne(
+      `limits:activation:${ipHash}`,
+      ACTIVATIONS_PER_IP_PER_HOUR,
+      ONE_HOUR_MS,
+    );
+  }
+
+  /**
+   * Aviso a quien escribe sin estar habilitado: uno por persona en la ventana y
+   * con un tope diario entre todas, para que no agoten los mensajes gratis.
+   */
+  async consumeUnregisteredNotice(
+    channel: Channel,
+    userHash: string,
+    kind: 'unregistered' | 'invalid-code',
+    now = new Date(),
+  ): Promise<boolean> {
+    const first = await this.redis.set(
+      `limits:${kind}:${channel}:${userHash}`,
+      '1',
+      'PX',
+      ONE_DAY_MS,
+      'NX',
+    );
+    if (first !== 'OK') return false;
+    return this.consumeOne(
+      `limits:unregistered:${now.toISOString().slice(0, 10)}`,
+      UNREGISTERED_NOTICES_PER_DAY,
+      TWO_DAYS_MS,
+    );
+  }
+
+  private async consumeOne(
+    key: string,
+    max: number,
+    ttlMs: number,
+  ): Promise<boolean> {
+    return (await this.redis.eval(CONSUME_ONE, 1, key, max, ttlMs)) === 0;
   }
 
   /**

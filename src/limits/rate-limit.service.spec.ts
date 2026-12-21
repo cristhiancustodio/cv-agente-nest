@@ -91,4 +91,60 @@ describe('RateLimitService', () => {
       false,
     );
   });
+
+  it('respuestas fijas y formularios tienen su propio tope', async () => {
+    const { service, evalFn } = serviceReturning(0);
+    await service.consumeFixedReply('whatsapp', 'abc');
+    await service.consumeActivation('ip-hash');
+
+    expect(evalFn.mock.calls[0].slice(2)).toEqual([
+      'limits:fixed:whatsapp:abc',
+      10,
+      86_400_000,
+    ]);
+    expect(evalFn.mock.calls[1].slice(2)).toEqual([
+      'limits:activation:ip-hash',
+      5,
+      3_600_000,
+    ]);
+    await expect(
+      serviceReturning(1).service.consumeActivation('ip-hash'),
+    ).resolves.toBe(false);
+  });
+
+  it('el aviso a no habilitados va una vez por persona y con tope diario', async () => {
+    const now = new Date('2026-12-21T10:00:00Z');
+    const { service, evalFn, setFn } = serviceReturning(0);
+    await expect(
+      service.consumeUnregisteredNotice('whatsapp', 'abc', 'unregistered', now),
+    ).resolves.toBe(true);
+    expect(setFn).toHaveBeenCalledWith(
+      'limits:unregistered:whatsapp:abc',
+      '1',
+      'PX',
+      86_400_000,
+      'NX',
+    );
+    expect(evalFn.mock.calls[0].slice(2, 4)).toEqual([
+      'limits:unregistered:2026-12-21',
+      50,
+    ]);
+
+    const repeated = serviceReturning(0, LIMITS, null);
+    await expect(
+      repeated.service.consumeUnregisteredNotice(
+        'whatsapp',
+        'abc',
+        'unregistered',
+      ),
+    ).resolves.toBe(false);
+    expect(repeated.evalFn).not.toHaveBeenCalled();
+    await expect(
+      serviceReturning(1).service.consumeUnregisteredNotice(
+        'whatsapp',
+        'abc',
+        'unregistered',
+      ),
+    ).resolves.toBe(false);
+  });
 });

@@ -1,17 +1,18 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AgentService } from '../agent/agent.service.js';
 import { CHAT_LIMITS } from '../agent/chat-limits.js';
 import { ToolsService } from '../agent/tools/tools.service.js';
 import type {
   ChannelAdapter,
+  ChannelGate,
   IncomingMessage,
 } from '../channels/channel.types.js';
-import { TelegramAdapter } from '../channels/telegram/telegram.adapter.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import type { Channel } from '../generated/prisma/enums.js';
 import { KnowledgeService } from '../knowledge/knowledge.service.js';
 import { RateLimitService } from '../limits/rate-limit.service.js';
 import { UsageService } from '../usage/usage.service.js';
+import { CHANNEL_ADAPTERS, CHANNEL_GATES } from './channel.tokens.js';
 
 export const REPLIES = {
   unsupported:
@@ -31,7 +32,8 @@ export const REPLIES = {
 @Injectable()
 export class MessagePipelineService {
   private readonly logger = new Logger(MessagePipelineService.name);
-  private readonly adapters: Partial<Record<Channel, ChannelAdapter>>;
+  private readonly adapters: Map<Channel, ChannelAdapter>;
+  private readonly gates: Map<Channel, ChannelGate>;
 
   constructor(
     private readonly agent: AgentService,
@@ -40,30 +42,41 @@ export class MessagePipelineService {
     private readonly limits: RateLimitService,
     private readonly usage: UsageService,
     private readonly knowledge: KnowledgeService,
-    telegram: TelegramAdapter,
+    @Inject(CHANNEL_ADAPTERS) adapters: ChannelAdapter[],
+    @Inject(CHANNEL_GATES) gates: ChannelGate[],
   ) {
-    this.adapters = { telegram };
+    this.adapters = new Map(adapters.map((a) => [a.channel, a]));
+    this.gates = new Map(gates.map((g) => [g.channel, g]));
   }
 
   async handle(message: IncomingMessage): Promise<void> {
-    const adapter = this.adapters[message.channel];
+    const adapter = this.adapters.get(message.channel);
     if (!adapter) {
       throw new Error(`No hay adapter para el canal ${message.channel}`);
     }
     const { channel, externalUserId: userId } = message;
 
-    // Respuestas fijas: sin modelo y sin gastar cupo.
-    if (message.kind === 'command') {
-      return adapter.sendText(userId, this.greeting());
-    }
-    if (message.kind === 'unsupported') {
-      return adapter.sendText(userId, REPLIES.unsupported);
-    }
-    if (message.text.length > CHAT_LIMITS.maxMessageChars) {
-      return adapter.sendText(userId, REPLIES.tooLong);
+    const userHash = this.usage.hashUser(`${channel}:${userId}`);
+
+    // Antes que todo lo demás: quien no está habilitado no gasta cupo ni modelo.
+    const gate = await this.gates.get(channel)?.check(message);
+    if (gate?.action === 'ignore') return;
+    if (gate?.action === 'reply') return adapter.sendText(userId, gate.text);
+
+    // Respuestas fijas: sin modelo y sin gastar cupo de preguntas.
+    const fixed =
+      gate?.action === 'greet' || message.kind === 'command'
+        ? this.greeting()
+        : message.kind === 'unsupported'
+          ? REPLIES.unsupported
+          : message.text.length > CHAT_LIMITS.maxMessageChars
+            ? REPLIES.tooLong
+            : undefined;
+    if (fixed) {
+      if (!(await this.limits.consumeFixedReply(channel, userHash))) return;
+      return adapter.sendText(userId, fixed);
     }
 
-    const userHash = this.usage.hashUser(`${channel}:${userId}`);
     const limit = await this.limits.consume(channel, userHash);
     if (!limit.ok) {
       await this.usage.record({ channel, userHash, status: 'limited' });
@@ -78,7 +91,7 @@ export class MessagePipelineService {
     }
 
     const history = await this.conversations.history(channel, userId);
-    await adapter.sendAction(userId, 'typing');
+    await adapter.sendAction(userId, 'typing', message.externalMessageId);
 
     let answer: string;
     try {
@@ -86,7 +99,12 @@ export class MessagePipelineService {
         channel,
         userHash,
         messages: [...history, { role: 'user', content: message.text }],
-        tools: this.tools.forContext({ userId, userHash, adapter }),
+        tools: this.tools.forContext({
+          userId,
+          userHash,
+          messageId: message.externalMessageId,
+          adapter,
+        }),
       });
     } catch {
       // Ya quedó registrado; no se reintenta (otro intento volvería a llamar

@@ -32,10 +32,12 @@ export class ToolsService {
   forContext(ctx: ToolContext): ToolSet {
     const tools: ToolSet = {};
     if (this.cvUrl) {
+      const { name } = this.knowledge.profile.meta;
       tools[SEND_CV_TOOL] = createSendCvTool(ctx, {
         limits: this.limits,
         cvUrl: this.cvUrl,
-        caption: `CV de ${this.knowledge.profile.meta.name} (PDF)`,
+        caption: `CV de ${name} (PDF)`,
+        filename: `CV-${name.replace(/\s+/g, '-')}.pdf`,
       });
     }
     return tools;

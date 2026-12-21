@@ -20,6 +20,12 @@ export default defineConfig({
       RUN_WORKER: 'false',
       TELEGRAM_BOT_TOKEN: '123456:token-de-prueba',
       TELEGRAM_WEBHOOK_SECRET: 'secreto_de_telegram_de_prueba_de_32_caracteres',
+      WHATSAPP_TOKEN: 'token-de-whatsapp-de-prueba',
+      WHATSAPP_PHONE_NUMBER_ID: '111222333',
+      WHATSAPP_PUBLIC_NUMBER: '51999999999',
+      WHATSAPP_APP_SECRET: 'app-secret-de-prueba-de-whatsapp',
+      WHATSAPP_VERIFY_TOKEN: 'token-de-verificacion-de-prueba-de-32',
+      WHATSAPP_SIGNUP_URL: 'https://mi-web.com/whatsapp',
     },
   },
 });

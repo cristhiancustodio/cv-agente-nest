@@ -143,6 +143,59 @@ Si `last_error_message` dice 403, Cloudflare está bloqueando a Telegram: excluy
 
 `RUN_WORKER=false` deja el proceso solo recibiendo webhooks (para correr el worker en otro servicio); los tests e2e lo usan así.
 
+## WhatsApp (`POST /webhooks/whatsapp`)
+
+El mismo agente en WhatsApp (Cloud API de Meta), con memoria, límites y el CV en PDF. **La persona escribe primero** (no se pagan conversaciones iniciadas ni hacen falta plantillas) y solo se responde a quien pasó por el formulario.
+
+```
+Formulario ─► POST /whatsapp/activations ─► enlace wa.me con un código ─► la persona pulsa enviar
+Meta ─► POST /webhooks/whatsapp ─► firma ─► cola ─► 200
+Worker: ¿habilitada? ─► límites ─► historial ─► agente + tool enviar_cv ─► Cloud API
+```
+
+### Contrato del formulario (para `cv2`)
+
+Lo llama el **servidor** de la web, nunca el navegador (lleva el secreto):
+
+```http
+POST /whatsapp/activations
+x-internal-secret: <INTERNAL_API_SECRET>
+x-client-ip: <IP del visitante>
+content-type: application/json
+
+{ "phone": "+51 987 654 321" }
+```
+
+| Respuesta | Qué significa |
+|---|---|
+| `200 { "url": "https://wa.me/...", "expiresAt": "..." }` | Abre `url`: aparece el chat con el mensaje escrito |
+| `400` | Teléfono sin código de país o mal escrito |
+| `401` | Secreto incorrecto |
+| `429` | Más de 5 registros en una hora desde esa IP |
+| `503` | WhatsApp apagado o Redis caído |
+
+### Cómo se habilita una persona
+
+El mensaje prellenado lleva un código de un solo uso (24 h). Se canjea así: con el teléfono visible debe ser el del formulario; con el teléfono oculto (usuarios con nombre de usuario) basta el código. Si borra el código pero su teléfono visible coincide, también queda habilitada. Se guarda en `channel_access` el identificador de Meta (BSUID) y el HMAC del teléfono, nunca el número.
+
+Bloquear a alguien (en Supabase): `update channel_access set revoked_at = now() where ...`. Volver a llenar el formulario no lo desbloquea.
+
+### Límites
+
+10 preguntas por persona cada 24 h y 300 al día en total (`CHAT_LIMIT_*`), 3 envíos del CV al día, 10 respuestas fijas por persona al día, y para quien no está habilitado un aviso cada 24 h (50 al día entre todos).
+
+Meta da **1.000 respuestas gratis al mes** por número. Sin método de pago en la cuenta, al agotarlas deja de entregarlas en vez de cobrar.
+
+### Probarlo en local
+
+1. Completa las variables `WHATSAPP_*` del `.env` (ver `.env.example`).
+2. `npm run db:deploy` (crea `channel_access`), `npm run start:dev` y `npm run tunel`.
+3. En Meta: *WhatsApp → Configuration → Webhook*, URL `https://cv.custoxdevelop.online/webhooks/whatsapp`, tu `WHATSAPP_VERIFY_TOKEN`, y suscríbete al campo `messages`.
+4. `npm run whatsapp:setup` (suscribe la app a tu WABA y muestra el estado del número).
+5. Pide el enlace con Postman, ábrelo y envía el mensaje.
+
+Si Meta recibe 403, excluye `/webhooks/whatsapp` de Bot Fight Mode o del WAF. El análisis de riesgos está en [docs/seguridad-whatsapp.md](docs/seguridad-whatsapp.md).
+
 ## Redis local
 
 `docker-compose.yml` levanta Redis con contraseña (`REDIS_PASSWORD` del `.env`), accesible solo desde `127.0.0.1`, con persistencia y `noeviction` (lo exige BullMQ).

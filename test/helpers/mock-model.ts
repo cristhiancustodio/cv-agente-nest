@@ -24,12 +24,15 @@ export function mockModel({
   outputTokens = 20,
   fail = false,
   toolCall,
+  toolCallCount = 1,
 }: {
   text?: string;
   inputTokens?: number;
   outputTokens?: number;
   fail?: boolean;
   toolCall?: string;
+  /** Cuántas veces pide la tool en el mismo paso. */
+  toolCallCount?: number;
 } = {}) {
   let generateCalls = 0;
   return new MockLanguageModelV4({
@@ -39,14 +42,12 @@ export function mockModel({
       generateCalls += 1;
       if (toolCall && generateCalls === 1) {
         return {
-          content: [
-            {
-              type: 'tool-call' as const,
-              toolCallId: 'call-1',
-              toolName: toolCall,
-              input: '{}',
-            },
-          ],
+          content: Array.from({ length: toolCallCount }, (_, i) => ({
+            type: 'tool-call' as const,
+            toolCallId: `call-${i + 1}`,
+            toolName: toolCall,
+            input: '{}',
+          })),
           finishReason: { unified: 'tool-calls' as const, raw: 'tool_calls' },
           usage: usage(inputTokens, 5),
           warnings: [],

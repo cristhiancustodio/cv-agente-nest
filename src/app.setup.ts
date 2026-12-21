@@ -1,8 +1,12 @@
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { json, type Request } from 'express';
 import helmet from 'helmet';
 import type { Env } from './config/env.schema.js';
 import { buildCorsOptions } from './security/cors.js';
+
+/** El máximo que Meta dice enviar. */
+const WHATSAPP_BODY_LIMIT = '3mb';
 
 /**
  * Seguridad HTTP de la app. La usan main.ts y los tests e2e, para que los
@@ -24,6 +28,20 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.enableCors(
     buildCorsOptions(config.get('CORS_ORIGINS', { infer: true }), isProduction),
+  );
+
+  // Los webhooks de WhatsApp pueden medir 3 MB, y su firma se comprueba sobre
+  // los bytes recibidos. Va antes del parser general, que entonces no actúa.
+  // Sin descomprimir: un body gzip no puede inflarse en memoria.
+  app.use(
+    '/webhooks/whatsapp',
+    json({
+      limit: WHATSAPP_BODY_LIMIT,
+      inflate: false,
+      verify: (req, _res, buffer) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buffer;
+      },
+    }),
   );
 
   // Tamaño máximo del body: más grande responde 413.

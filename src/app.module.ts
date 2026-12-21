@@ -5,6 +5,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { TelegramModule } from './channels/telegram/telegram.module.js';
 import { WebChannelModule } from './channels/web/web-channel.module.js';
+import { WhatsappModule } from './channels/whatsapp/whatsapp.module.js';
 import { envSchema, type Env } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -45,7 +46,8 @@ export { ObserveInstrument } from './observe.js';
     HealthModule,
     WebChannelModule,
     TelegramModule,
-    // El worker de la cola (Telegram...). RUN_WORKER=false lo deja fuera: los
+    WhatsappModule,
+    // El worker de la cola (Telegram, WhatsApp). RUN_WORKER=false lo deja fuera: los
     // tests, o un despliegue con el worker en otro servicio.
     ConditionalModule.registerWhen(MessagingModule, 'RUN_WORKER'),
   ],

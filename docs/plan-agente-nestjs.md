@@ -312,18 +312,21 @@ En la web (`cv2`) se agregan: `AGENT_API_URL` e `INTERNAL_API_SECRET`.
 **Listo cuando:** le escribo al bot y responde igual que la web, recordando el contexto.
 
 ### F3 · WhatsApp
-- [ ] Verificación `GET` del webhook.
-- [ ] Guard de `X-Hub-Signature-256` con `rawBody`.
-- [ ] Parseo del payload, ignorar `statuses` y mensajes no texto.
-- [ ] WhatsappAdapter (`text`, `document`).
-- [ ] Marcar como leído al procesar.
+- [x] Verificación `GET` del webhook.
+- [x] Guard de `X-Hub-Signature-256` con `rawBody`.
+- [x] Parseo del payload, ignorar `statuses` y mensajes no texto.
+- [x] WhatsappAdapter (`text`, `document`).
+- [x] Marcar como leído al procesar.
+- [x] Habilitación previa: formulario (`POST /whatsapp/activations`) y código de un solo uso; la persona escribe primero.
+- [ ] Prueba real con las credenciales de Meta.
+- [ ] Formulario en `cv2`.
 
 **Listo cuando:** pregunto por WhatsApp y responde igual que la web.
 
 ### F4 · Tool `enviar_cv`
 - [ ] Subir el PDF a Supabase Storage (bucket privado). *Por ahora no hace falta: se usa `CV_URL` pública.*
 - [x] Registro de tools con `ToolContext` (`src/agent/tools/`).
-- [ ] `enviar_cv` por canal: documento en Telegram (hecho en F2) y WhatsApp; la web sigue con el enlace en el prompt.
+- [x] `enviar_cv` por canal: documento en Telegram y WhatsApp; la web sigue con el enlace en el prompt.
 - [x] Límite de envíos por usuario (`CV_SEND_LIMIT_PER_DAY`).
 - [x] Ajustar el prompt: cuándo ofrecer el CV (por canal).
 

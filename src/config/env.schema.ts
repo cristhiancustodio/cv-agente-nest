@@ -14,8 +14,8 @@ function optional<T extends z.ZodType>(schema: T) {
  * válida, ConfigModule detiene el arranque con el error, en vez de fallar en
  * la primera petición que la use.
  *
- * Las variables de los módulos que aún no existen (Telegram, WhatsApp) se
- * agregan aquí cuando se implemente cada módulo.
+ * Las variables de los módulos que aún no existen se agregan aquí cuando se
+ * implemente cada módulo.
  */
 export const envSchema = z
   .object({
@@ -126,6 +126,46 @@ export const envSchema = z
         ),
     ),
 
+    // WhatsApp (Cloud API de Meta). Sin token, el canal queda apagado (503).
+    WHATSAPP_TOKEN: optional(z.string().min(20, 'WHATSAPP_TOKEN no es válido')),
+    WHATSAPP_PHONE_NUMBER_ID: optional(
+      z.string().regex(/^\d+$/, 'WHATSAPP_PHONE_NUMBER_ID son solo dígitos'),
+    ),
+    // Solo la usa scripts/whatsapp-setup.ts.
+    WHATSAPP_BUSINESS_ACCOUNT_ID: optional(z.string().regex(/^\d+$/)),
+    // El número al que escribe la gente, para el enlace wa.me.
+    WHATSAPP_PUBLIC_NUMBER: optional(
+      z
+        .string()
+        .regex(
+          /^[1-9]\d{7,14}$/,
+          'WHATSAPP_PUBLIC_NUMBER: código de país y número, solo dígitos',
+        ),
+    ),
+    // Firma los webhooks (X-Hub-Signature-256).
+    WHATSAPP_APP_SECRET: optional(
+      z.string().min(16, 'WHATSAPP_APP_SECRET no es válido'),
+    ),
+    WHATSAPP_VERIFY_TOKEN: optional(
+      z
+        .string()
+        .min(32, 'WHATSAPP_VERIFY_TOKEN: genera uno con openssl rand -hex 32'),
+    ),
+    // Página del formulario; va en el aviso a quien no está habilitado.
+    WHATSAPP_SIGNUP_URL: optional(
+      z.url({
+        protocol: /^https?$/,
+        error: 'WHATSAPP_SIGNUP_URL debe ser una URL',
+      }),
+    ),
+    WHATSAPP_API_VERSION: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .regex(/^v\d+\.\d+$/, 'WHATSAPP_API_VERSION como v27.0')
+        .default('v27.0'),
+    ),
+
     // Procesa la cola de mensajes en este proceso. En false solo recibe los
     // webhooks (para separar el worker en otro servicio, o en los tests).
     RUN_WORKER: z
@@ -171,6 +211,24 @@ export const envSchema = z
     path: ['TELEGRAM_WEBHOOK_SECRET'],
     message:
       'Con TELEGRAM_BOT_TOKEN define también TELEGRAM_WEBHOOK_SECRET (openssl rand -hex 32)',
+  })
+  .superRefine((env, ctx) => {
+    if (!env.WHATSAPP_TOKEN) return;
+    for (const key of [
+      'WHATSAPP_PHONE_NUMBER_ID',
+      'WHATSAPP_PUBLIC_NUMBER',
+      'WHATSAPP_APP_SECRET',
+      'WHATSAPP_VERIFY_TOKEN',
+      'WHATSAPP_SIGNUP_URL',
+    ] as const) {
+      if (!env[key]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `Con WHATSAPP_TOKEN define también ${key}`,
+        });
+      }
+    }
   })
   .refine(
     (env) =>

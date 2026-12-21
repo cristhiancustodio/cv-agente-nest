@@ -149,4 +149,41 @@ describe('envSchema', () => {
       }).RUN_WORKER,
     ).toBe(false);
   });
+
+  describe('WhatsApp', () => {
+    const whatsapp = {
+      WHATSAPP_TOKEN: 'EAAG'.repeat(10),
+      WHATSAPP_PHONE_NUMBER_ID: '123',
+      WHATSAPP_PUBLIC_NUMBER: '51999999999',
+      WHATSAPP_APP_SECRET: 'a'.repeat(32),
+      WHATSAPP_VERIFY_TOKEN: 'v'.repeat(64),
+      WHATSAPP_SIGNUP_URL: 'https://mi-web.com',
+    };
+
+    it('las variables vacías dejan el canal apagado', () => {
+      const env = envSchema.parse({
+        ...base,
+        WHATSAPP_TOKEN: '',
+        WHATSAPP_APP_SECRET: '',
+        WHATSAPP_API_VERSION: '',
+      });
+      expect(env.WHATSAPP_TOKEN).toBeUndefined();
+      expect(env.WHATSAPP_API_VERSION).toBe('v27.0');
+    });
+
+    it('acepta la configuración completa', () => {
+      expect(envSchema.safeParse({ ...base, ...whatsapp }).success).toBe(true);
+    });
+
+    it.each([
+      'WHATSAPP_PHONE_NUMBER_ID',
+      'WHATSAPP_PUBLIC_NUMBER',
+      'WHATSAPP_APP_SECRET',
+      'WHATSAPP_VERIFY_TOKEN',
+      'WHATSAPP_SIGNUP_URL',
+    ])('con token exige %s', (key) => {
+      const result = envSchema.safeParse({ ...base, ...whatsapp, [key]: '' });
+      expect(result.error?.issues.map((i) => i.path[0])).toContain(key);
+    });
+  });
 });

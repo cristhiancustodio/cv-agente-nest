@@ -74,8 +74,8 @@ export const SEND_CV_TOOL = 'enviar_cv';
 
 /**
  * Lo que cambia según el canal: presentación, a dónde remitir cuando falta un
- * dato, cómo se comparte el CV y el formato de salida. La web y Telegram leen
- * Markdown (Telegram lo recibe convertido a HTML, ver telegram-format.ts).
+ * dato, cómo se comparte el CV y el formato de salida. Todos escriben
+ * Markdown (Telegram y WhatsApp lo reciben convertido, ver sus *-format.ts).
  */
 interface ChannelPrompt {
   intro: string;
@@ -93,9 +93,10 @@ function channelPrompt(
 ): ChannelPrompt {
   const { name, shortName } = profile.meta;
 
-  if (channel === 'telegram') {
+  if (channel === 'telegram' || channel === 'whatsapp') {
+    const app = channel === 'telegram' ? 'Telegram' : 'WhatsApp';
     return {
-      intro: `Eres el asistente de ${name}, desarrollador Full Stack, en Telegram.`,
+      intro: `Eres el asistente de ${name}, desarrollador Full Stack, en ${app}.`,
       contact: 'puedes escribirle por correo o LinkedIn',
       cvRule: cvUrl
         ? `\n- Si te piden el CV, currículum u hoja de vida de ${shortName}, usa la herramienta ${SEND_CV_TOOL}: envía el PDF como archivo a este chat. No escribas ningún enlace al CV. Después responde según lo que devuelva: "sent" → confirma en una frase corta que se lo enviaste; "limit" → ya se le envió varias veces hoy, que lo revise más arriba en el chat; "error" → no se pudo enviar ahora, que lo intente más tarde o le escriba por LinkedIn. No lo ofrezcas si no lo piden.`
@@ -103,7 +104,7 @@ function channelPrompt(
       format: `
 
 ## Formato de respuesta
-- Es un chat de Telegram, normalmente en el móvil: párrafos cortos y directos.
+- Es un chat de ${app}, normalmente en el móvil: párrafos cortos y directos.
 - Usa solo **negritas** para resaltar lo importante y listas con guiones cuando enumeres varias cosas.
 - No uses títulos (#), tablas, bloques de código ni emojis.
 - Cada URL va como enlace Markdown con un texto descriptivo, nunca suelta. Ejemplo: [Perfil de LinkedIn](https://linkedin.com/in/...). Usa la URL completa con https://.
@@ -121,7 +122,7 @@ function channelPrompt(
     cvRule,
     cvInKnowledge: true,
   };
-  // WhatsApp e Instagram tendrán su formato cuando se implementen.
+  // Instagram tendrá su formato cuando se implemente.
   if (channel !== 'web') return { ...base, format: '' };
 
   const cvLine = cvUrl
