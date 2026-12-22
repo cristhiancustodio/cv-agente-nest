@@ -1,9 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { splitMessage } from '../split-message.js';
-import type {
-  ChannelAdapter,
-  ChatAction,
-  OutgoingDocument,
+import {
+  PermanentDeliveryError,
+  type ChannelAdapter,
+  type ChatAction,
+  type OutgoingDocument,
 } from '../channel.types.js';
 import {
   TelegramApiError,
@@ -24,6 +25,21 @@ export class TelegramAdapter implements ChannelAdapter {
    * texto sin formato: mejor una respuesta plana que ninguna.
    */
   async sendText(chatId: string, markdown: string): Promise<void> {
+    try {
+      await this.sendChunks(chatId, markdown);
+    } catch (error) {
+      // 400 (chat inexistente...) y 403 (bot bloqueado): reintentar no sirve.
+      if (
+        error instanceof TelegramApiError &&
+        (error.code === 400 || error.code === 403)
+      ) {
+        throw new PermanentDeliveryError(error.message);
+      }
+      throw error;
+    }
+  }
+
+  private async sendChunks(chatId: string, markdown: string): Promise<void> {
     // Se parte antes de convertir, para no cortar una etiqueta por la mitad.
     // El margen cubre lo que crece el texto al pasar a HTML.
     for (const chunk of splitMessage(markdown, 3500)) {

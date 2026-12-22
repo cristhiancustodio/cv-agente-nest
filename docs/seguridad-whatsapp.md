@@ -27,7 +27,7 @@ Ordenado por lo que conviene atender primero.
 | 7 | Baja | Alguien registra **el número de otra persona**: si esa persona escribe en las 24 h, queda habilitada sin haber llenado el formulario (probado). No recibe nada si no escribe | Aceptado | Exigir siempre el código |
 | 8 | Baja | Un código reenviado sirve a quien lo use primero con el teléfono oculto. Un solo uso, 24 h | Aceptado | Acortar la vida del código |
 | 9 | Baja | Con varios números de WhatsApp (o cuentas de Telegram) se multiplica el cupo de preguntas | Aceptado | Lo frenan el límite por IP y el tope diario |
-| 10 | Baja | Si Meta falla a mitad de un envío, el reintento **repite** la llamada al modelo, descuenta otra pregunta y puede duplicar el mensaje o el CV (máx. 3 al día) | Abierto (ya era así en Telegram) | Guardar la respuesta generada y reintentar solo el envío |
+| 10 | Baja | Si Meta falla a mitad de una respuesta de varios mensajes, el reintento reenvía también los trozos que ya llegaron | Corregido en parte (2026-12-22): el reintento ya no llama al modelo, ni descuenta otra pregunta, ni reenvía el CV | Recordar qué trozos se enviaron |
 | 11 | Baja | Agotada la cuota gratis de Meta, las preguntas siguen gastando OpenAI aunque la respuesta no llegue | Abierto | Pausar el canal al recibir ese error |
 | 12 | Baja | La web manda el historial desde el navegador: se pueden inventar respuestas "del asistente" para torcerlo. El intento probado no funcionó | Abierto (preexistente) | Guardar el historial web en el servidor |
 | 14 | Baja | Para responder, el teléfono visible se guarda en Redis cifrado (clave derivada del App Secret) durante 24 h | Aceptado | Responder solo por BSUID con un número propio |

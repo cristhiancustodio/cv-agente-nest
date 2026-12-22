@@ -1,0 +1,168 @@
+# Guardar como .github/workflows/revision-ia.yml
+name: Revision IA
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Si subes otro commit, cancela la revision anterior (ahorra tokens)
+concurrency:
+  group: revision-ia-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Decide que revisores hacen falta. Es un script: no gasta tokens
+  clasificar:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      areas: ${{ steps.filtro.outputs.areas }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: filtro
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          def git(*a, check=True):
+              return subprocess.run(["git", *a], check=check, capture_output=True).stdout.decode("utf-8", "replace")
+
+          base = git("merge-base", os.environ["BASE"], "HEAD").strip()
+          SIN_RIESGO = re.compile(r"\.(css|scss|md|png|jpe?g|webp|avif|ico|woff2?)$", re.I)
+          VISUAL = re.compile(r"\.(tsx|jsx)$", re.I)
+          MAX_LINEAS = 40  # un cambio visual mayor recibe revision completa
+
+          def sin_clases(texto):
+              return re.sub(r'className="[^"]*"', 'className=""', texto)
+
+          nivel, lineas = "ninguno", 0
+          archivos = [f for f in git("diff", "--no-renames", "--name-only", "-z", base, "HEAD").split("\0") if f]
+          for f in archivos:
+              # .claude contiene los propios revisores: siempre revision completa
+              if SIN_RIESGO.search(f) and not f.startswith(".claude/") and not f.endswith("CLAUDE.md"):
+                  continue
+              if not VISUAL.search(f):
+                  nivel = "completo"
+                  break
+              antes = git("show", f"{base}:{f}", check=False)
+              ahora = git("show", f"HEAD:{f}", check=False)
+              if antes and ahora and sin_clases(antes) == sin_clases(ahora):
+                  continue  # solo cambiaron clases de Tailwind
+              if "use server" in antes + ahora:
+                  nivel = "completo"
+                  break
+              suma, resta = git("diff", "--no-renames", "--numstat", base, "HEAD", "--", f).split()[:2]
+              lineas += int(suma) + int(resta)
+              nivel = "completo" if lineas > MAX_LINEAS else "ligero"
+              if nivel == "completo":
+                  break
+
+          areas = {"ninguno": [], "ligero": ["bugs"],
+                   "completo": ["bugs", "privacidad", "seguridad", "confiabilidad"]}[nivel]
+          print(f"Nivel: {nivel}. Revisores: {areas or 'ninguno'}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as s:
+              s.write("areas=" + json.dumps(areas) + "\n")
+          PY
+
+  # Corren siempre, aunque el cambio no necesite revision con IA
+  pruebas:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:e2e
+
+  revisar:
+    needs: clasificar
+    if: needs.clasificar.outputs.areas != '[]'
+    name: revisar (${{ matrix.area }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+
+    # Un Claude independiente por area, en paralelo
+    strategy:
+      fail-fast: false
+      matrix:
+        area: ${{ fromJSON(needs.clasificar.outputs.areas) }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Revision de ${{ matrix.area }}
+        id: revision
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Si usas API key, reemplaza la linea anterior por:
+          # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Ejecuta la skill .claude/skills/revisar-<area>
+          prompt: "/revisar-${{ matrix.area }} origin/${{ github.base_ref }}"
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*)"
+            --json-schema '{"type":"object","properties":{"hallazgos":{"type":"array","items":{"type":"object","properties":{"severidad":{"type":"string","enum":["critica","alta","media","baja"]},"archivo":{"type":"string"},"linea":{"type":"integer"},"problema":{"type":"string"},"escenario":{"type":"string"}},"required":["severidad","archivo","problema","escenario"]}}},"required":["hallazgos"]}'
+
+      # La decision de bloquear la toma este script, no el modelo
+      - name: Decidir si bloquea
+        env:
+          SALIDA: ${{ steps.revision.outputs.structured_output }}
+          AREA: ${{ matrix.area }}
+        run: |
+          if ! printf '%s' "$SALIDA" | jq -e '.hallazgos | type == "array"' > /dev/null 2>&1; then
+            echo "::error::La revision de $AREA no devolvio un resultado valido"
+            exit 1
+          fi
+          {
+            echo "## Revision: $AREA"
+            printf '%s' "$SALIDA" | jq -r 'if (.hallazgos | length) == 0 then "Sin hallazgos." else .hallazgos[] | "- **\(.severidad)** `\(.archivo):\(.linea // "?")` \(.problema)\n  - Escenario: \(.escenario)" end'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          GRAVES=$(printf '%s' "$SALIDA" | jq '[.hallazgos[] | select(.severidad == "critica" or .severidad == "alta")] | length')
+          if [ "$GRAVES" -gt 0 ]; then
+            echo "::error::$GRAVES hallazgo(s) graves de $AREA"
+            exit 1
+          fi
+
+  # Unico check de este archivo que debes marcar como obligatorio en GitHub
+  puerta:
+    name: puerta
+    needs: [clasificar, pruebas, revisar]
+    if: always() && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - env:
+          CLASIFICAR: ${{ needs.clasificar.result }}
+          PRUEBAS: ${{ needs.pruebas.result }}
+          REVISAR: ${{ needs.revisar.result }}
+          AREAS: ${{ needs.clasificar.outputs.areas }}
+        run: |
+          if [ "$PRUEBAS" != success ]; then
+            echo "::error::Las pruebas fallaron o no se completaron"; exit 1
+          fi
+          if [ "$CLASIFICAR" = success ] && [ "$REVISAR" = success ]; then exit 0; fi
+          if [ "$CLASIFICAR" = success ] && [ "$REVISAR" = skipped ] && [ "$AREAS" = "[]" ]; then
+            echo "Cambio sin riesgo: no hizo falta revision con IA"; exit 0
+          fi
+          echo "::error::La revision fallo o no se completo"; exit 1

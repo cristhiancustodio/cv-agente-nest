@@ -18,4 +18,6 @@ export const CHAT_LIMITS = {
   historyMessages: 6,
   /** Largo máximo de cada respuesta, en tokens. */
   maxOutputTokens: 350,
+  /** Tiempo máximo de cada respuesta del modelo, con sus tools y reintentos. */
+  modelTimeoutMs: 30_000,
 } as const;

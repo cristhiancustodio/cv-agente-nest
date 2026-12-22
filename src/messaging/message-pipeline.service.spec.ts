@@ -1,5 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 import type { LanguageModel } from 'ai';
+import { MockLanguageModelV4 } from 'ai/test';
 import { mockModel } from '../../test/helpers/mock-model.js';
 import { AgentService } from '../agent/agent.service.js';
 import { ToolsService } from '../agent/tools/tools.service.js';
@@ -300,5 +301,56 @@ describe('MessagePipelineService', () => {
     await pipeline.handle(message({ kind: 'unsupported', text: '' }));
     await pipeline.handle(message({ kind: 'command', text: '/start' }));
     expect(adapter.sendText).not.toHaveBeenCalled();
+  });
+
+  it('si falla el envío, el reintento reenvía sin modelo ni cupo', async () => {
+    const { pipeline, adapter, limits, model, conversations } = setup();
+    const save = vi.fn().mockResolvedValue(undefined);
+    adapter.sendText.mockRejectedValueOnce(new Error('fetch failed'));
+    await expect(pipeline.handle(message(), { save })).rejects.toThrow();
+
+    const pending = save.mock.calls[0][0];
+    await pipeline.handle(message(), { pending, save });
+
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(limits.consume).toHaveBeenCalledTimes(1);
+    expect(adapter.sendText).toHaveBeenLastCalledWith('987654', pending.text);
+    expect(conversations.saveTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it('el aviso de error reintentado no vuelve a llamar al modelo ni va al historial', async () => {
+    const { pipeline, model, conversations } = setup();
+    await pipeline.handle(message(), {
+      pending: { text: REPLIES.error, saveToHistory: false },
+      save: vi.fn(),
+    });
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(conversations.saveTurn).not.toHaveBeenCalled();
+  });
+
+  it('si no se puede guardar la respuesta pendiente, la envía igual', async () => {
+    const { pipeline, adapter } = setup();
+    const save = vi.fn().mockRejectedValue(new Error('redis caído'));
+    await pipeline.handle(message(), { save });
+    expect(adapter.sendText).toHaveBeenCalledTimes(1);
+  });
+
+  it('corta la llamada al modelo que supera el tiempo límite', async () => {
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(AbortSignal.abort(new Error('tiempo agotado')));
+    const { pipeline, adapter } = setup({
+      model: new MockLanguageModelV4({
+        doGenerate: async ({ abortSignal }) => {
+          abortSignal?.throwIfAborted();
+          throw new Error('la llamada no llevaba tiempo límite');
+        },
+      }),
+    });
+    await pipeline.handle(message());
+
+    expect(timeout).toHaveBeenCalledWith(30_000);
+    expect(adapter.sendText).toHaveBeenCalledWith('987654', REPLIES.error);
+    timeout.mockRestore();
   });
 });

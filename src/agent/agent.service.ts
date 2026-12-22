@@ -33,6 +33,12 @@ export interface AgentGenerateRequest extends AgentRequest {
  */
 const MAX_STEPS = 3;
 
+/** Corta una llamada colgada, además de lo que pida el canal. */
+function withTimeout(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(CHAT_LIMITS.modelTimeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 /**
  * El núcleo del agente: no sabe de HTTP ni de canales. Recibe la conversación,
  * responde con el perfil y registra el uso al terminar.
@@ -53,7 +59,7 @@ export class AgentService {
 
     return streamText({
       ...this.baseOptions(channel, messages),
-      abortSignal,
+      abortSignal: withTimeout(abortSignal),
       onFinish: ({ totalUsage }) => record('answered', totalUsage),
       onAbort: () => record('error'),
       onError: ({ error }) => {
@@ -80,7 +86,7 @@ export class AgentService {
         ...this.baseOptions(channel, messages),
         tools,
         stopWhen: isStepCount(MAX_STEPS),
-        abortSignal,
+        abortSignal: withTimeout(abortSignal),
       });
       record('answered', result.totalUsage);
       return result.text.trim();

@@ -63,6 +63,22 @@ export interface ChannelGate {
   check(message: IncomingMessage): Promise<GateResult>;
 }
 
+/** Respuesta ya generada para un mensaje, pendiente de entregar. */
+export interface PendingReply {
+  text: string;
+  /** false en los avisos de error: no van al historial. */
+  saveToHistory: boolean;
+}
+
+/**
+ * Dónde guardar la respuesta entre reintentos: si falla el envío, el siguiente
+ * intento la reenvía sin volver a gastar cupo ni llamar al modelo.
+ */
+export interface ReplyCheckpoint {
+  pending?: PendingReply;
+  save(reply: PendingReply): Promise<void>;
+}
+
 /** El envío falló de forma definitiva: reintentar no sirve y repetiría costos. */
 export class PermanentDeliveryError extends Error {
   constructor(message: string) {

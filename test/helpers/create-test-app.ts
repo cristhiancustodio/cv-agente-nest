@@ -1,4 +1,5 @@
 import { getQueueToken } from '@nestjs/bullmq';
+import type { Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { LANGUAGE_MODEL } from '../../src/agent/language-model.provider.js';
@@ -20,8 +21,13 @@ export async function createTestApp({
   redis = fakeRedis(),
   model = mockModel(),
   queue = fakeQueue(),
+  /** Rutas solo para el test. */
+  controllers = [] as Type[],
 } = {}): Promise<NestExpressApplication> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+    controllers,
+  })
     .overrideProvider(PrismaService)
     .useValue(prisma)
     .overrideProvider(RedisService)

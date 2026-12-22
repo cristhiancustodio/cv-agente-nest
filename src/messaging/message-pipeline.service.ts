@@ -6,6 +6,8 @@ import type {
   ChannelAdapter,
   ChannelGate,
   IncomingMessage,
+  PendingReply,
+  ReplyCheckpoint,
 } from '../channels/channel.types.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import type { Channel } from '../generated/prisma/enums.js';
@@ -49,12 +51,20 @@ export class MessagePipelineService {
     this.gates = new Map(gates.map((g) => [g.channel, g]));
   }
 
-  async handle(message: IncomingMessage): Promise<void> {
+  async handle(
+    message: IncomingMessage,
+    checkpoint?: ReplyCheckpoint,
+  ): Promise<void> {
     const adapter = this.adapters.get(message.channel);
     if (!adapter) {
       throw new Error(`No hay adapter para el canal ${message.channel}`);
     }
     const { channel, externalUserId: userId } = message;
+
+    // Reintento de un envío que falló: la respuesta ya está generada y cobrada.
+    if (checkpoint?.pending) {
+      return this.deliver(adapter, message, checkpoint.pending);
+    }
 
     const userHash = this.usage.hashUser(`${channel}:${userId}`);
 
@@ -93,9 +103,9 @@ export class MessagePipelineService {
     const history = await this.conversations.history(channel, userId);
     await adapter.sendAction(userId, 'typing', message.externalMessageId);
 
-    let answer: string;
+    let reply: PendingReply;
     try {
-      answer = await this.agent.generate({
+      const answer = await this.agent.generate({
         channel,
         userHash,
         messages: [...history, { role: 'user', content: message.text }],
@@ -106,14 +116,35 @@ export class MessagePipelineService {
           adapter,
         }),
       });
+      reply = { text: answer || REPLIES.error, saveToHistory: true };
     } catch {
       // Ya quedó registrado; no se reintenta (otro intento volvería a llamar
       // al modelo y podría reenviar el CV).
-      return adapter.sendText(userId, REPLIES.error);
+      reply = { text: REPLIES.error, saveToHistory: false };
     }
-    if (!answer) answer = REPLIES.error;
 
-    await adapter.sendText(userId, answer);
+    try {
+      await checkpoint?.save(reply);
+    } catch (error) {
+      // Aun así se intenta enviar: la respuesta ya está pagada.
+      this.logger.warn('No se pudo guardar la respuesta pendiente', {
+        channel,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    await this.deliver(adapter, message, reply);
+  }
+
+  /** Envía la respuesta y, si corresponde, guarda el turno. */
+  private async deliver(
+    adapter: ChannelAdapter,
+    message: IncomingMessage,
+    reply: PendingReply,
+  ): Promise<void> {
+    const { channel, externalUserId: userId } = message;
+    await adapter.sendText(userId, reply.text);
+    if (!reply.saveToHistory) return;
 
     try {
       await this.conversations.saveTurn({
@@ -121,7 +152,7 @@ export class MessagePipelineService {
         externalUserId: userId,
         externalMessageId: message.externalMessageId,
         question: message.text,
-        answer,
+        answer: reply.text,
       });
     } catch (error) {
       // La respuesta ya se envió: perder el historial no debe reintentar el job.

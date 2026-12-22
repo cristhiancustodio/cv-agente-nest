@@ -1,4 +1,6 @@
+import { PermanentDeliveryError } from '../channel.types.js';
 import {
+  TELEGRAM_TOKEN_IN_URL,
   TelegramApiError,
   type TelegramApiService,
 } from './telegram-api.service.js';
@@ -56,6 +58,31 @@ describe('TelegramAdapter', () => {
         ),
     );
     await expect(adapter.sendText('1', 'hola')).rejects.toThrow('403');
+  });
+
+  it.each([400, 403])('el error %i es definitivo', async (code) => {
+    const { adapter } = adapterWith(
+      vi.fn().mockRejectedValue(new TelegramApiError('sendMessage', code, 'x')),
+    );
+    await expect(adapter.sendText('1', 'hola')).rejects.toThrow(
+      PermanentDeliveryError,
+    );
+  });
+
+  it('el 429 se puede reintentar', async () => {
+    const { adapter } = adapterWith(
+      vi.fn().mockRejectedValue(new TelegramApiError('sendMessage', 429, 'x')),
+    );
+    await expect(adapter.sendText('1', 'hola')).rejects.toThrow(
+      TelegramApiError,
+    );
+  });
+
+  it('el patrón de la telemetría oculta el token de la URL', () => {
+    const url = 'https://api.telegram.org/bot123456:abc_DEF-9/sendMessage';
+    expect(url.replace(TELEGRAM_TOKEN_IN_URL, '***')).toBe(
+      'https://api.telegram.org/***/sendMessage',
+    );
   });
 
   it('un fallo de "escribiendo..." no corta la respuesta', async () => {

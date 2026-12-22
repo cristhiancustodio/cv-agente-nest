@@ -173,6 +173,9 @@ export const envSchema = z
       .default('true')
       .transform((value) => value === 'true'),
 
+    // Envío de datos a NestJS Observe. Sin definir: solo en producción.
+    OBSERVE_ENABLED: optional(z.enum(['true', 'false'])),
+
     // Límites de preguntas (protegen los créditos de OpenAI). Por defecto, los
     // mismos de cv2; en local se pueden subir para probar sin topes.
     CHAT_LIMIT_PER_USER: z.coerce.number().int().positive().default(10),

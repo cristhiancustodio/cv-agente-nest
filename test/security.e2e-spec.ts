@@ -1,3 +1,4 @@
+import { Controller, Get } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 
@@ -7,11 +8,20 @@ process.env.BODY_LIMIT = '1kb';
 process.env.CORS_ORIGINS = 'https://mi-web.com';
 const { createTestApp } = await import('./helpers/create-test-app.js');
 
+/** La app no tiene otra ruta bajo el límite global: esta es solo del test. */
+@Controller('prueba')
+class ThrottledController {
+  @Get()
+  get() {
+    return 'ok';
+  }
+}
+
 describe('Seguridad HTTP (e2e)', () => {
   let app: NestExpressApplication;
 
   beforeEach(async () => {
-    app = await createTestApp();
+    app = await createTestApp({ controllers: [ThrottledController] });
   });
 
   afterEach(async () => {
@@ -56,8 +66,9 @@ describe('Seguridad HTTP (e2e)', () => {
 
   it('responde 429 con Retry-After al pasar el límite, pero no limita /health', async () => {
     const server = app.getHttpServer();
-    for (let i = 0; i < 3; i++) await request(server).get('/').expect(200);
-    const res = await request(server).get('/').expect(429);
+    for (let i = 0; i < 3; i++)
+      await request(server).get('/prueba').expect(200);
+    const res = await request(server).get('/prueba').expect(429);
     expect(res.headers['retry-after']).toBe('60');
 
     for (let i = 0; i < 5; i++)
