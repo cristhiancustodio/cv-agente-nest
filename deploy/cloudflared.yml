@@ -1,0 +1,9 @@
+# Túnel cv-agente para Docker: igual que ~/.cloudflared/cv-agente.yml, pero la
+# app es el servicio `app` de docker-compose.yml y no localhost.
+tunnel: caf4058f-c648-4954-8984-51e5f0444ed0
+credentials-file: /etc/cloudflared/credentials.json
+ingress:
+  - hostname: cv.custoxdevelop.online
+    path: ^/(webhooks/.*|chat|whatsapp/activations|health)$
+    service: http://app:3002
+  - service: http_status:404

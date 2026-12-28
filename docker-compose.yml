@@ -1,9 +1,66 @@
-# Servicios para desarrollo local. En producción Redis lo da Railway.
-#   sudo docker compose up -d     # levantar
-#   sudo docker compose down      # parar (los datos se conservan en el volumen)
+# Todo corre en esta máquina: la app (modo producción), Redis y el túnel de
+# Cloudflare. Se levantan solos al encender la PC.
+#   sudo docker compose up -d --build    # levantar, o actualizar tras cambiar código
+#   sudo docker compose logs -f app      # ver logs
+#   sudo docker compose ps               # estado
+#   sudo docker compose down             # apagar (los datos de Redis se conservan)
+# Para desarrollar solo hace falta Redis: sudo docker compose up -d redis
 #
-# Docker Compose lee REDIS_PASSWORD del .env de esta carpeta.
+# Docker Compose lee REDIS_PASSWORD y el resto de variables del .env de esta carpeta.
 services:
+  app:
+    build: .
+    image: cv-agente-nest
+    container_name: cv-agente-app
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    # Lo de aquí pisa al .env, que sigue sirviendo para desarrollo.
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      DATABASE_CA_CERT_PATH: certs/prod-ca-2021.crt
+      CORS_ORIGINS: https://cristhiancustodio.vercel.app
+      PUBLIC_BASE_URL: https://cv.custoxdevelop.online
+      TRUST_PROXY: 1
+      CHAT_LIMIT_PER_USER: 10
+      CHAT_LIMIT_WINDOW_HOURS: 24
+      CHAT_LIMIT_PER_CONVERSATION: 10
+      CHAT_LIMIT_DAILY_TOTAL: 300
+    # Solo accesible desde esta máquina (Postman); desde fuera se entra por el túnel.
+    ports:
+      - '127.0.0.1:3002:3002'
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3002/ready']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 30s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: cv-agente-tunnel
+    restart: unless-stopped
+    # El dueño del archivo de credenciales, que solo él puede leer.
+    user: '1000:1000'
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./deploy/cloudflared.yml:/etc/cloudflared/config.yml:ro
+      - /home/cristhian/.cloudflared/caf4058f-c648-4954-8984-51e5f0444ed0.json:/etc/cloudflared/credentials.json:ro
+    depends_on:
+      - app
+    logging: *logging
+
   redis:
     image: redis:8-alpine
     container_name: cv-agente-redis

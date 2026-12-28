@@ -208,6 +208,19 @@ sudo docker compose down      # parar (los datos quedan en el volumen)
 
 Si Redis no está, la app arranca igual: avisa una vez en el log y `/ready` responde 503 hasta que vuelva.
 
+## Correr en tu PC con Docker (modo producción)
+
+`docker-compose.yml` levanta la app, Redis y el túnel `cv-agente`, y los vuelve a levantar al encender la PC.
+
+```bash
+sudo docker compose up -d --build    # levantar, o actualizar tras cambiar código o .env
+sudo docker compose ps               # estado
+sudo docker compose logs -f app      # logs
+sudo docker compose down             # apagar
+```
+
+No ejecutes a la vez `npm run tunel`: el tráfico se repartiría entre los dos conectores. Los valores de producción que pisan al `.env` (límites de preguntas, CORS...) están en `docker-compose.yml`.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

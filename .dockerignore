@@ -1,0 +1,14 @@
+# Solo entra a la imagen lo que el Dockerfile copia.
+*
+!package.json
+!package-lock.json
+!prisma.config.ts
+!prisma
+!nest-cli.json
+!tsconfig.json
+!tsconfig.build.json
+!src
+!knowledge
+!certs
+src/generated
+**/*.spec.ts
